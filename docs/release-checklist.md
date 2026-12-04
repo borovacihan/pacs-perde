@@ -1,0 +1,45 @@
+# PACS Perde release checklist
+
+Maintained by Cihan Borova at [BRVsoftware](https://brvsoftware.com).
+
+## 1. Establish the baseline
+
+- [x] Run the existing suite with CPU mode and inventory gaps in OCR, API, review, exports, and package tests.
+- [x] Confirm the connected Orthanc version and exercise its health, study, and preview endpoints with existing data.
+- [x] Identify local DICOM data, job history, credentials, and build artifacts. Keep these out of the public repository.
+
+## 2. Update and verify dependencies
+
+- [x] Record the runtime and build dependencies and verify candidate upgrades against a separate environment.
+- [x] Check dependency compatibility and rerun the complete CPU suite. The CUDA 12.8 release uses a separate compatible Torch and ONNX Runtime set.
+
+## 3. Adapt compute use to the host
+
+- [x] Add a CPU override that bypasses GPU discovery and keeps OCR and viewport segmentation on CPU.
+- [x] Detect usable NVIDIA CUDA support and recheck free VRAM before inference. Scale recognition batches with available space and send work to CPU when capacity falls.
+- [x] On a recoverable GPU failure, release owned GPU resources and finish the affected image on CPU. Cover increasing and decreasing free VRAM and failures in CPU-run tests.
+
+## 4. Make the dashboard usable in three languages
+
+- [x] Verify English, Türkçe, and Deutsch for navigation, masking, review, notifications, and PACS settings.
+- [x] Add an in-app usage guide and credit BRVsoftware and Cihan Borova.
+- [x] Document the tested modalities and the current per-instance preview and frame limits.
+
+## 5. Verify integration and distribution
+
+- [x] Run representative Orthanc review jobs with the source images preserved. Distinguish real PACS tests from mocked tests and record output cases separately.
+- [x] Build one Windows installer executable with the CUDA runtime and verify the final file and checksum.
+- [x] Run the frozen Windows backend on CPU with the bundled dashboard, models, and a synthetic Orthanc review.
+- [ ] Verify installation and service startup on a clean Windows system.
+- [x] Provide a reproducible Linux setup and validate the CPU and CUDA Compose manifests.
+- [x] Start the CPU Compose stack on Ubuntu and verify the dashboard, translations, and bundled OCR weights.
+- [x] Confirm the production distribution includes the selected GPU runtime and defaults to automatic compute selection. Keep development and validation runs on CPU.
+- [ ] Verify inference and CPU fallback on a physical CUDA device.
+
+## 6. Prepare the GitHub release
+
+- [x] Create the public GitHub repository and verify the public source inventory.
+- [x] Prepare three README images from a synthetic demo.
+- [ ] Verify bundled dependencies and redistribution notices for public installer distribution.
+- [ ] Document bundled-component licenses and establish the project's release license.
+- [ ] Make the setup executable available as a single download and link the installation instructions.
