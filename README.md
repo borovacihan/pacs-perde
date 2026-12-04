@@ -2,7 +2,7 @@
 
 PACS Perde prepares DICOM images for research and teaching and is being prepared for free distribution. It connects to Orthanc, uses OCR to find text written into image pixels, and shows proposed masks beside each original preview. Reviewers can select mask areas or draw their own before applying the job.
 
-Developed by **Cihan Borova** at [BRVsoftware](https://brvsoftware.com). The dashboard and its user guide are available in English, Türkçe, and Deutsch.
+Developed by **Cihan Borova** at [BRVsoftware](https://brvsoftware.com).
 
 ## Screenshots
 
@@ -10,13 +10,21 @@ The screenshots use a local demo with synthetic study identifiers and images.
 
 ![The PACS Perde job queue in English](docs/screenshots/jobs.jpg)
 
-![Before and after mask review in Turkish](docs/screenshots/mask-review-tr.jpg)
+![Original and masked previews in the English review workspace](docs/screenshots/mask-review.jpg)
 
-![The in-app user guide in German](docs/screenshots/user-guide-de.jpg)
+![The PACS Perde user guide in English](docs/screenshots/user-guide.jpg)
+
+## Supported languages
+
+The dashboard and in-app user guide support these languages.
+
+- English
+- Türkçe (Turkish)
+- Deutsch (German)
 
 ## Getting started
 
-**Windows.** The build produces one setup executable. A public download is pending. When running setup, enter the URL of your Orthanc server, then open the PACS Perde shortcut. Machine-wide installations store new configuration and job data under `%ProgramData%\PACS-Perde`.
+**Windows.** Once published, the [latest GitHub release](https://github.com/borovacihan/pacs-perde/releases/latest) provides one Setup EXE. Setup installs the CPU runtime offline. On supported NVIDIA machines, Setup also downloads optional CUDA components and verifies their checksums. CPU operation remains available if the download fails. Rerun Setup with an internet connection to retry, or pass `/NOAUTOCUDA` to install only the CPU runtime. Enter your Orthanc server URL during Setup, then open the PACS Perde shortcut. Machine-wide installations store new configuration and job data under `%ProgramData%\PACS-Perde`.
 
 **Linux.** Run this command with Docker and the Compose plugin installed.
 
@@ -56,6 +64,6 @@ Review OCR proposals before export. Visual review checks the placement of select
 uv run python -m pytest tests -p no:cacheprovider -q
 ```
 
-Set `PACS_COMPUTE_MODE=cpu` when running tests. The [Windows installer workflow](.github/workflows/windows-installer.yml) lists the build dependencies and tests the bundled application in CPU mode. To build locally, install those dependencies in a fresh virtual environment and run `python scripts/pyinstaller_build.py --installer` with Inno Setup 6.7 or newer. The build places the setup executable under `dist/windows/installer`.
+Set `PACS_COMPUTE_MODE=cpu` when running tests. The [Windows installer workflow](.github/workflows/windows-installer.yml) builds and smoke-tests the CPU and CUDA payloads. For a local setup build, install the CPU build dependencies from the workflow in a fresh virtual environment and run `python scripts/pyinstaller_build.py --target cpu --installer` with Inno Setup 6.7 or newer. The build places the setup executable under `dist/windows/installer`.
 
 See [the release checklist](docs/release-checklist.md) for build and verification status.
