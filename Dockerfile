@@ -22,6 +22,7 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
 
 COPY scripts/prepare_ocr_models.py ./scripts/
 RUN python scripts/prepare_ocr_models.py ./models \
+    && chmod 0444 ./models/*.pth \
     && useradd --uid 10001 --user-group --no-create-home --home-dir /var/lib/pacs-perde pacs-perde \
     && install -d -m 0700 -o pacs-perde -g pacs-perde /var/lib/pacs-perde \
     && touch /var/lib/pacs-perde/.initialized \
