@@ -22,13 +22,19 @@ from prepare_ocr_models import MODELS, has_expected_hash
 
 class OrthancFixture(BaseHTTPRequestHandler):
     def do_GET(self):
+        self.server.request_paths.append(self.path)
         responses = {
             "/system": {"Version": "synthetic-fixture"},
             "/instances/synthetic-instance": {"ParentSeries": "synthetic-series"},
             "/series/synthetic-series": {"ParentStudy": "synthetic-study"},
+            "/studies/synthetic-mixed-study/instances": [
+                {"ID": "synthetic-instance", "ParentSeries": "synthetic-series"},
+                {"ID": "synthetic-document", "ParentSeries": "synthetic-document-series"},
+            ],
             "/instances/synthetic-instance/simplified-tags": {
                 "Rows": "400", "Columns": "800", "Modality": "US", "PatientID": "123456",
             },
+            "/instances/synthetic-document/simplified-tags": {"Modality": "SR"},
         }
         if self.path == "/instances/synthetic-instance/frames/0/preview":
             content_type, content = "image/png", make_synthetic_preview()
@@ -74,14 +80,15 @@ def verify_bundle(bundle: Path, target: str) -> None:
     with TemporaryDirectory(prefix="pacs-frozen-smoke-") as temporary:
         state = Path(temporary)
         with ThreadingHTTPServer(("127.0.0.1", 0), OrthancFixture) as orthanc:
+            orthanc.request_paths = []
             threading.Thread(target=orthanc.serve_forever, daemon=True).start()
             try:
-                verify_running_app(bundle, state, orthanc.server_port)
+                verify_running_app(bundle, state, orthanc)
             finally:
                 orthanc.shutdown()
 
 
-def verify_running_app(bundle: Path, state: Path, orthanc_port: int) -> None:
+def verify_running_app(bundle: Path, state: Path, orthanc: ThreadingHTTPServer) -> None:
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -93,7 +100,7 @@ def verify_running_app(bundle: Path, state: Path, orthanc_port: int) -> None:
         PACS_PERDE_PORT=str(port),
         PACS_COMPUTE_MODE="cpu",
         CUDA_VISIBLE_DEVICES="-1",
-        ORTHANC_URL=f"http://127.0.0.1:{orthanc_port}",
+        ORTHANC_URL=f"http://127.0.0.1:{orthanc.server_port}",
         ORTHANC_USER="",
         ORTHANC_PASSWORD="",
     )
@@ -126,6 +133,8 @@ def verify_running_app(bundle: Path, state: Path, orthanc_port: int) -> None:
             with closing(sqlite3.connect(state / "pacs_perde.db")) as database:
                 assert database.execute("PRAGMA integrity_check").fetchone() == ("ok",)
             assert (state / "exports").is_dir()
+            verify_non_image_rejection(url)
+            assert not any(path.endswith("/preview") for path in orthanc.request_paths)
             verify_ocr_review(url)
         except Exception:
             print(log.read_text(errors="replace"))
@@ -136,11 +145,11 @@ def verify_running_app(bundle: Path, state: Path, orthanc_port: int) -> None:
                 process.wait(timeout=10)
 
 
-def verify_ocr_review(url: str) -> None:
+def run_review_job(url: str, resource_type: str, resource_id: str) -> tuple[str, dict]:
     request = Request(
         url + "/pacs-perde/jobs",
         data=json.dumps({
-            "resourceType": "instance", "resourceIds": ["synthetic-instance"],
+            "resourceType": resource_type, "resourceIds": [resource_id],
             "mode": "review", "profile": "test-fast-deid",
         }).encode(),
         headers={"Content-Type": "application/json"},
@@ -149,8 +158,19 @@ def verify_ocr_review(url: str) -> None:
     for _ in range(120):
         job = json_response(job_url)
         if job["status"] in {"review_required", "completed", "failed"}:
-            break
+            return job_url, job
         time.sleep(0.5)
+    raise RuntimeError(f"The smoke-test job did not finish: {job}")
+
+
+def verify_non_image_rejection(url: str) -> None:
+    job_url, job = run_review_job(url, "study", "synthetic-mixed-study")
+    assert job["status"] == "failed" and "image pixels" in (job["errorMessage"] or ""), job
+    assert job["processedInstances"] == 0 and not json_response(job_url + "/review"), job
+
+
+def verify_ocr_review(url: str) -> None:
+    job_url, job = run_review_job(url, "instance", "synthetic-instance")
     assert job["status"] == "review_required", job
     detections = json_response(job_url + "/review")
     assert any("123456" in (row["detectedText"] or "") for row in detections), detections

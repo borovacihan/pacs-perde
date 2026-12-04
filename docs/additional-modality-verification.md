@@ -31,6 +31,19 @@ RTPLAN, RTSTRUCT, REG, and SR each returned HTTP 500 for the image preview. In a
 
 Sources were [TCIA Vestibular Schwannoma for RTPLAN and RTSTRUCT](https://www.cancerimagingarchive.net/collection/vestibular-schwannoma-seg/), [TCIA CC-Tumor-Heterogeneity for REG](https://www.cancerimagingarchive.net/collection/cc-tumor-heterogeneity/), and [TCIA DICOM LIDC-IDRI nodules for Enhanced SR](https://www.cancerimagingarchive.net/analysis-result/dicom-lidc-idri-nodules/).
 
+## v1.0.2 retest on the same four files
+
+The updated code checks image dimensions before OCR and fixed-zone fallback. Each of the same four non-image objects reached `failed` in both automatic and review mode, produced zero new detections, and returned HTTP 404 for DICOM and JPEG exports. The downloaded bytes matched the byte-for-byte DICOM fetched back from the temporary Orthanc after testing.
+
+| Object | SHA-256 of original bytes |
+| --- | --- |
+| RTPLAN | `65ee9816ea67dba21b18740273224092463dc56e30521e9c97bbcec19cbe1e6b` |
+| RTSTRUCT | `ed9c08e2f1e886eb46e37a571722d4856368fbc8d8df75ee40d3764c4c899285` |
+| REG | `acecd10a5e6466249e463bc1522741a4348e14b98bc2aebd46496e358533f013` |
+| SR | `b0895e1712fa6faee485f8c235775066d48f5ceec71f7d4e3a391689bd6f837a` |
+
+Previously saved review jobs were also tested with their old proposals approved and declined. Both paths reached `failed` before applying a mask and both archive endpoints returned HTTP 404. Single-frame SM and RTIMAGE controls still completed with valid manual pixel mask changes and both archive formats. Multiframe RTDOSE and SEG still previewed and stopped before export.
+
 ## JPEG 2000 color control
 
 A separate NEMA visible-light interchange test file used the `OT` modality tag, Secondary Capture Image Storage, and lossless JPEG 2000 with YBR_RCT color. It passed PNG preview, CPU OCR, and automatic DICOM/JPEG export. Three OCR regions were recorded and 2,158 decoded pixels changed. Its original bytes were also preserved. This control checks an additional transfer syntax within the previously tested Secondary Capture category. [NEMA sample mirror](https://github.com/uavila/dicom-test-files) · [David Clunie's DICOM sample references](https://www.dclunie.com/#Images)

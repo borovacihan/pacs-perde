@@ -6,7 +6,11 @@ on:
       release-version:
         description: Version shared by the installer and CUDA assets (without the v prefix)
         required: true
-        default: "1.0.1"
+        default: "1.0.2"
+        type: string
+      draft-release-id:
+        description: Existing GitHub release draft ID to attach verified assets to
+        required: false
         type: string
 
 permissions:
@@ -68,8 +72,55 @@ jobs:
       - run: uv pip install --torch-backend cpu -r requirements-cpu.txt PyInstaller==6.22.3
       - run: python scripts/pyinstaller_build.py --target cpu --installer --version $env:PACS_RELEASE_VERSION
       - run: python scripts/smoke_windows_bundle.py --target cpu
+      - name: Install and verify the Windows service
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path 'dist/windows/installer/pacs-perde-setup.exe').Path
+          $item = Get-Item -LiteralPath $setup
+          if ($item.Length -ge 2GB) { throw 'The setup executable exceeds the GitHub release asset limit.' }
+          $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($setup).ProductVersion.Trim()
+          if ($version -ne $env:PACS_RELEASE_VERSION) { throw 'The setup version does not match the requested release.' }
+          Get-FileHash -LiteralPath $setup -Algorithm SHA256
+          $install = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOAUTOCUDA' -Wait -PassThru -WindowStyle Hidden
+          if ($install.ExitCode -ne 0) { throw "Windows setup exited with code $($install.ExitCode)." }
+          (Get-Service -Name 'PACS-Perde Service').WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+          curl.exe --fail --silent --show-error --retry 35 --retry-connrefused --retry-delay 2 http://127.0.0.1:8000/dashboard/ --output NUL
+          if ($LASTEXITCODE -ne 0) { throw 'The installed dashboard did not start.' }
+          curl.exe --fail --silent --show-error http://127.0.0.1:8000/dashboard/translations.js --output NUL
+          if ($LASTEXITCODE -ne 0) { throw 'The installed dashboard translations could not be loaded.' }
+          $config = Get-Content -LiteralPath "$env:ProgramData/PACS-Perde/config.json" -Raw | ConvertFrom-Json
+          if ($config.ORTHANC_URL -ne 'http://127.0.0.1:8042' -or $config.COMPUTE_MODE -ne 'auto') {
+            throw 'Unexpected default Orthanc or compute configuration.'
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
         with:
+          name: windows-setup
           path: dist/windows/installer/pacs-perde-setup.exe
-          archive: false
+          compression-level: 0
           if-no-files-found: error
+
+  attach-draft:
+    if: inputs.draft-release-id != ''
+    needs: [build-cuda, build-installer]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pacs-perde-cuda-assets
+          path: release-assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-setup
+          path: release-assets
+      - name: Attach verified assets to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACS_RELEASE_ID: ${{ inputs.draft-release-id }}
+        run: python3 scripts/attach_windows_release.py --directory release-assets --draft-id "$PACS_RELEASE_ID" --tag "v$PACS_RELEASE_VERSION"

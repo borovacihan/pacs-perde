@@ -1,5 +1,17 @@
 FROM ghcr.io/astral-sh/uv:0.11.15 AS uv
-FROM python:3.11-slim-bookworm
+
+FROM python:3.11-slim-bookworm AS dicom-receiver
+
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+WORKDIR /opt/pacs-perde
+COPY requirements-dicom.txt ./
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    uv pip install --system --no-cache -r requirements-dicom.txt
+COPY backend/dicom_receiver.py ./
+USER 10001:10001
+CMD ["python", "dicom_receiver.py"]
+
+FROM python:3.11-slim-bookworm AS pacs-perde
 
 ARG TORCH_BACKEND=cpu
 ARG REQUIREMENTS_VARIANT=cpu

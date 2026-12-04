@@ -930,6 +930,15 @@ def get_single_frame_tags(client: OrthancClient, instance_id: str) -> Dict[str, 
             "Masking and export require single-frame DICOM. "
             "The selection contains a multi-frame image."
         )
+    try:
+        has_pixel_matrix = int(tags["Rows"]) > 0 and int(tags["Columns"]) > 0
+    except (KeyError, TypeError, ValueError):
+        has_pixel_matrix = False
+    if not has_pixel_matrix:
+        raise ValueError(
+            "Masking and export require image pixels. "
+            "The selection contains a non-image DICOM object or invalid image dimensions."
+        )
     return tags
 
 
@@ -1012,8 +1021,8 @@ def process_job(job_id: str):
             inst_id = inst_info["id"]
             try:
                 tags = tags_by_instance[inst_id]
-                width = int(tags.get("Columns", 1024))
-                height = int(tags.get("Rows", 1024))
+                width = int(tags["Columns"])
+                height = int(tags["Rows"])
                 inst_detections = None
                 if "ocr" in profile:
                     try:
@@ -1212,6 +1221,24 @@ def apply_approved_detections(job_id: str):
         return
         
     try:
+        resource_type = job["resource_type"]
+        resource_ids = job["resource_ids"]
+        all_instances = []
+        for res_id in resource_ids:
+            if resource_type in ("study", "bulk-studies"):
+                instances = client.get_study_instances(res_id)
+            elif resource_type == "series":
+                instances = client.get_series_instances(res_id)
+            elif resource_type == "instance":
+                instances = [{"ID": res_id}]
+            else:
+                continue
+            all_instances.extend({"id": inst["ID"], "res_id": res_id} for inst in instances)
+
+        # Previously saved reviews must also pass validation, even if all regions were declined.
+        for instance in all_instances:
+            get_single_frame_tags(client, instance["id"])
+
         profile = load_profile(job["profile"])
         detections = db.get_job_detections(job_id)
         approved_dets = [d for d in detections if d["approved"] == 1]
@@ -1242,25 +1269,6 @@ def apply_approved_detections(job_id: str):
 
         metadata_conf = profile.get("metadata", {})
         use_anonymize = metadata_conf.get("use_anonymize_route", True)
-        resource_type = job["resource_type"]
-        resource_ids = job["resource_ids"]
-        
-        all_instances = []
-        for res_id in resource_ids:
-            if resource_type in ("study", "bulk-studies"):
-                study_instances = client.get_study_instances(res_id)
-                for inst in study_instances:
-                    all_instances.append({"id": inst["ID"], "res_id": res_id})
-            elif resource_type == "series":
-                series_instances = client.get_series_instances(res_id)
-                for inst in series_instances:
-                    all_instances.append({"id": inst["ID"], "res_id": res_id})
-            elif resource_type == "instance":
-                all_instances.append({"id": res_id, "res_id": res_id})
-
-        # Reviews saved before the frame check can still reach this entry point.
-        for instance in all_instances:
-            get_single_frame_tags(client, instance["id"])
 
         review_required_count = 0
         for res_id in resource_ids:

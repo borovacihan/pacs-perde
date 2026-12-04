@@ -1,27 +1,67 @@
 # PACS Perde
 
-PACS Perde helps prepare DICOM images for research and teaching. It finds text written into the image and lets you compare suggested masks with the original before applying them to a copy.
+PACS Perde helps prepare DICOM images for research and teaching. Orthanc stores the studies, and PACS Perde finds text written into the image. Review suggested masks beside the original, then apply them to a copy and export it or send it to another PACS.
 
-**[Download PACS Perde for Windows (.exe, 351 MB)](https://github.com/borovacihan/pacs-perde/releases/download/v1.0.1/pacs-perde-setup.exe)**
+**[Download PACS Perde for Windows (.exe)](https://github.com/borovacihan/pacs-perde/releases/latest/download/pacs-perde-setup.exe)**
 
 Developed by **Cihan Borova** at [BRVsoftware](https://brvsoftware.com).
+
+## Choose an installation
+
+| Your setup | Start here |
+| --- | --- |
+| Windows computer with access to Orthanc | [Install on Windows](#install-on-windows) |
+| Docker and a new local Orthanc server | [Run PACS Perde and Orthanc together](#run-pacs-perde-and-orthanc-together) |
+| Docker on Linux with an existing Orthanc server | [Connect Docker to an existing Orthanc](#connect-docker-to-an-existing-orthanc) |
 
 ## Install on Windows
 
 Setup requires Windows 10 or 11 (64-bit). PACS Perde connects to an existing Orthanc server where your studies are stored. Ask your PACS or IT team for the server address and any sign-in details if Orthanc runs on another computer. Orthanc needs the Pixels Masker add-on to save masked copies.
 
-1. Download [pacs-perde-setup.exe](https://github.com/borovacihan/pacs-perde/releases/download/v1.0.1/pacs-perde-setup.exe), then double-click the downloaded file.
+1. Download [pacs-perde-setup.exe](https://github.com/borovacihan/pacs-perde/releases/latest/download/pacs-perde-setup.exe), then double-click the downloaded file.
 2. If Windows asks whether to let the installer make changes, choose **Yes**.
-3. Keep the default Orthanc address if Orthanc runs on this computer. For a different server, enter the address from your PACS or IT team. Continue to **Install**.
+3. Choose **Use Orthanc on this computer** for a local server. For a different server, choose **Use a custom Orthanc server** and enter the connection details from your PACS or IT team. Continue to **Install**.
 4. Leave **Open PACS Perde** selected and click **Finish** to open the dashboard in your browser. You can also open **PACS Perde Dashboard** from the Windows Start menu.
+
+## Run PACS Perde and Orthanc together
+
+With Docker and the Compose plugin installed, run this from the repository directory. The first build downloads the container images and OCR model files. The stack starts PACS Perde and an Orthanc server with Pixels Masker enabled.
+
+```sh
+docker compose -f compose.integrated.yaml up -d --build
+```
+
+Open [PACS Perde](http://127.0.0.1:8000/dashboard/) to run jobs and [Orthanc Web](http://127.0.0.1:8042/) to browse or upload DICOM files. The published ports are bound to the local computer.
+
+### DICOM connections in the combined stack
+
+The AE title identifies a DICOM application. Use the HTTP addresses above when opening a browser or configuring the Orthanc API.
+
+| DICOM receiver | AE title | Address | Use |
+| --- | --- | --- | --- |
+| Orthanc archive | `ORTHANC` | `127.0.0.1:4242` | Send DICOM studies from a tool running on the same computer. |
+| PACS Perde receiver | `PACS_PERDE` | `pacs-perde-dicom:11112` | Private to the Compose network. Orthanc registers it as `pacs-perde` at `172.29.128.12:11112`. It forwards received DICOM to Orthanc. |
+
+To send a completed job to another PACS, add its AE title, host, and DICOM port under **PACS settings**. The receiving system must accept DICOM transfers from Orthanc.
+
+## Connect Docker to an existing Orthanc
+
+On Linux, this mode runs only PACS Perde and can reach Orthanc on the same host at `http://127.0.0.1:8042` by default. For another server, set `ORTHANC_URL` to its HTTP address in your shell or the repository’s `.env` file. Set `ORTHANC_USER` and `ORTHANC_PASSWORD` if the server requires sign-in. Use an Orthanc server with Pixels Masker enabled.
+
+```sh
+docker compose up -d --build
+```
+
+Open [the local dashboard](http://127.0.0.1:8000/dashboard/). Keep the dashboard local unless you deploy it behind an access-controlled gateway.
 
 ## Mask your first study
 
-1. Open **Find studies**, select a study, and click **Start review job**.
-2. In **Jobs**, choose **Review masks** if the job says **Needs review**. Compare the original and masked preview side by side. While the job is in review, you can select proposed areas and draw any missing masks.
-3. Click **Apply selected masks** to create a masked copy. For a completed job, open **Output options** to download the DICOM or JPEG files.
+1. Start with a study in Orthanc. If you are using the combined Docker stack, you can upload a DICOM study in Orthanc Web or send it to the `ORTHANC` receiver above.
+2. In PACS Perde, open **Find studies**, select the study, and click **Start review job**.
+3. When the job shows **Needs review**, choose **Review masks**. Compare the original and masked preview side by side. Select proposed areas, draw any missing masks, and click **Apply selected masks**. PACS Perde keeps the original in Orthanc and saves a derived copy.
+4. When the job completes, open **Output options** to download a DICOM or JPEG ZIP, or choose **Send to PACS** to send the DICOM output to a configured destination.
 
-The preview can show the first frame of a multi-frame image. PACS Perde blocks masking and export for selections that include multi-frame images.
+The preview can show the first frame of a multi-frame image. PACS Perde blocks masking and export for selections that include multi-frame images. Review masks before sharing the output and check that measurements and orientation marks stay readable.
 
 ## Screenshots
 
@@ -41,17 +81,13 @@ The dashboard and in-app user guide support these languages.
 - Türkçe (Turkish)
 - Deutsch (German)
 
-## Other installation options
+## Advanced setup
 
 **Windows setup details.** The same Setup EXE installs the CPU runtime offline. On supported NVIDIA machines, Setup automatically downloads optional CUDA components and verifies their checksums. The optional CUDA download for v1.0.1 is about 3.15 GB. CPU operation remains available if the download fails. Rerun Setup online to retry, or pass `/NOAUTOCUDA` to install only the CPU runtime. Machine-wide installations store configuration and job data under `%ProgramData%\PACS-Perde`.
 
-**Linux.** Run this command with Docker and the Compose plugin installed.
+**Combined Docker ports.** If the default host ports are in use, set `PACS_PERDE_PORT`, `PACS_ORTHANC_HTTP_PORT`, or `PACS_ORTHANC_DICOM_PORT` to unused ports before starting the stack. If you change the DICOM receiver’s private IP, update the destination address in the Orthanc configuration as well.
 
-```sh
-docker compose up -d --build
-```
-
-Open [the local dashboard](http://127.0.0.1:8000/dashboard/). Adjust the Orthanc URL or credentials through the Compose environment if your server is elsewhere. With the NVIDIA Container Toolkit installed and a compatible driver, use the CUDA image.
+**NVIDIA acceleration on Linux.** With a compatible driver and the NVIDIA Container Toolkit, use the CUDA overlay for the Docker setup that connects to an existing Orthanc.
 
 ```sh
 docker compose -f compose.yaml -f compose.cuda.yaml up -d --build
@@ -65,7 +101,7 @@ uv pip install --torch-backend cpu -r requirements-dev.txt
 uv run python run_server.py
 ```
 
-Keep the dashboard on loopback unless you deploy it behind an access-controlled gateway. The application reads studies and previews using Orthanc's REST API. Applying pixel masks requires the Orthanc Pixels Masker plugin.
+The application reads studies and previews using Orthanc’s REST API. Applying pixel masks requires the Orthanc Pixels Masker plugin.
 
 ## Processing and modalities
 
@@ -75,9 +111,9 @@ PACS Perde processes **single-frame DICOM instances** with a decodable preview. 
 
 Controlled tests checked masking of known burned-in text in synthetic images. The verification report also documents US review and MG preview on an existing Orthanc installation. [Synthetic and Orthanc integration verification](docs/verification.md)
 
-Additional downloads exercised single-frame XC, SM, and an RTIMAGE machine QA sample, plus multiframe preview and export limits for OPT, SM, RTDOSE, and SEG. The report also records a job-status defect observed on non-pixel objects. [Additional modality verification](docs/additional-modality-verification.md)
+Additional downloads exercised single-frame XC, SM, and an RTIMAGE machine QA sample, plus multiframe preview and export limits for OPT, SM, RTDOSE, and SEG. The report also records the behavior of v1.0.1 on non-image objects. [Additional modality verification](docs/additional-modality-verification.md)
 
-Review OCR proposals before export. Visual review checks the placement of selected masks and whether measurements and orientation marks stay readable.
+Pixel masking requires image pixels. A masking job fails before OCR if its selection includes a non-image DICOM object, such as a radiotherapy plan (RTPLAN), structure set (RTSTRUCT), registration object (REG), or structured report (SR). The failed job produces no DICOM or JPEG export.
 
 ## Checks and builds
 

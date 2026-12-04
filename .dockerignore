@@ -3,6 +3,7 @@
 !requirements.txt
 !requirements-cpu.txt
 !requirements-cuda.txt
+!requirements-dicom.txt
 !run_server.py
 !backend/
 !backend/**/

@@ -1,0 +1,25 @@
+{
+  "Name": "PACS Perde Integrated Orthanc",
+  "RemoteAccessAllowed": true,
+  "AuthenticationEnabled": false,
+  "StorageDirectory": "/var/lib/orthanc/db",
+  "DicomServerEnabled": true,
+  "DicomAet": "ORTHANC",
+  "DicomPort": 4242,
+  "DicomCheckCalledAet": true,
+  "DicomModalities": {
+    "pacs-perde": {
+      "AET": "PACS_PERDE",
+      "Host": "172.29.128.12",
+      "Port": 11112,
+      "AllowEcho": true,
+      "AllowStore": true,
+      "AllowFind": false,
+      "AllowGet": false,
+      "AllowMove": false
+    }
+  },
+  "PixelsMasker": {
+    "Enable": true
+  }
+}

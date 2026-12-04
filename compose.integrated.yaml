@@ -1,0 +1,99 @@
+services:
+  orthanc:
+    image: orthancteam/orthanc:26.4.2@sha256:fdb2bd7c80fab08578b5d3080f125eb9336994781a6e5f512fb962dca1414c30
+    restart: unless-stopped
+    environment:
+      PIXELS_MASKER_PLUGIN_ENABLED: "true"
+      GDCM_PLUGIN_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${PACS_ORTHANC_HTTP_PORT:-8042}:8042"
+      - "127.0.0.1:${PACS_ORTHANC_DICOM_PORT:-4242}:4242"
+    volumes:
+      - type: bind
+        source: ${PACS_ORTHANC_CONFIG:-./config/orthanc.integrated.json}
+        target: /etc/orthanc/pacs-perde.json
+        read_only: true
+      - orthanc-data:/var/lib/orthanc/db
+    networks:
+      - medical
+    healthcheck:
+      test: ["CMD", "python3", "/probes/test-aliveness.py"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  pacs-perde-dicom:
+    build:
+      context: .
+      target: dicom-receiver
+    depends_on:
+      orthanc:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      ORTHANC_URL: http://orthanc:8042
+      PACS_DICOM_AET: PACS_PERDE
+      PACS_DICOM_BIND_HOST: 0.0.0.0
+      PACS_DICOM_PORT: "11112"
+      ORTHANC_DICOM_AET: ORTHANC
+      ORTHANC_USER: ${ORTHANC_USER:-}
+      ORTHANC_PASSWORD: ${ORTHANC_PASSWORD:-}
+    networks:
+      medical:
+        ipv4_address: ${PACS_DICOM_RECEIVER_IP:-172.29.128.12}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 11112), 2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  pacs-perde:
+    build: .
+    depends_on:
+      orthanc:
+        condition: service_healthy
+      pacs-perde-dicom:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      PACS_BIND_HOST: 0.0.0.0
+      PACS_PERDE_PORT: "8000"
+      PACS_COMPUTE_MODE: cpu
+      ORTHANC_URL: http://orthanc:8042
+      ORTHANC_USER: ${ORTHANC_USER:-}
+      ORTHANC_PASSWORD: ${ORTHANC_PASSWORD:-}
+      NO_PROXY: orthanc,127.0.0.1,localhost
+      no_proxy: orthanc,127.0.0.1,localhost
+    ports:
+      - "127.0.0.1:${PACS_PERDE_PORT:-8000}:8000"
+    volumes:
+      - pacs-perde-data:/var/lib/pacs-perde
+    networks:
+      - medical
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 20s
+
+networks:
+  medical:
+    ipam:
+      config:
+        - subnet: ${PACS_DICOM_SUBNET:-172.29.128.0/24}
+
+volumes:
+  orthanc-data:
+  pacs-perde-data:
