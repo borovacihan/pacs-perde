@@ -66,6 +66,8 @@ const
   DefaultOrthancUrl = 'http://127.0.0.1:8042';
   ServiceStopped = 1;
   ServiceStopPending = 3;
+  ServiceWin32OwnProcess = $10;
+  ProcessQueryLimitedInformation = $1000;
 
 type
   TServiceStatus = record
@@ -76,6 +78,11 @@ type
     ServiceSpecificExitCode: Cardinal;
     CheckPoint: Cardinal;
     WaitHint: Cardinal;
+  end;
+  TServiceProcessStatus = record
+    Status: TServiceStatus;
+    ProcessId: Cardinal;
+    ServiceFlags: Cardinal;
   end;
   TSecurityAttributes = record
     Length: Cardinal;
@@ -96,12 +103,20 @@ function OpenSCManager(MachineName, DatabaseName: LongInt; Access: Cardinal): Ca
   external 'OpenSCManagerW@advapi32.dll stdcall';
 function OpenService(Manager: Cardinal; Name: String; Access: Cardinal): Cardinal;
   external 'OpenServiceW@advapi32.dll stdcall';
-function QueryServiceStatus(Service: Cardinal; var Status: TServiceStatus): Boolean;
-  external 'QueryServiceStatus@advapi32.dll stdcall';
+function QueryServiceStatusEx(Service, InfoLevel: Cardinal; var Status: TServiceProcessStatus;
+  BufferSize: Cardinal; var BytesNeeded: Cardinal): Boolean;
+  external 'QueryServiceStatusEx@advapi32.dll stdcall';
 function ControlService(Service: Cardinal; Control: Cardinal; var Status: TServiceStatus): Boolean;
   external 'ControlService@advapi32.dll stdcall';
 function CloseServiceHandle(Service: Cardinal): Boolean;
   external 'CloseServiceHandle@advapi32.dll stdcall';
+function OpenProcess(Access: Cardinal; InheritHandle: Boolean; ProcessId: Cardinal): Cardinal;
+  external 'OpenProcess@kernel32.dll stdcall';
+function QueryFullProcessImageName(Process, Flags: Cardinal; Image: String;
+  var ImageLength: Cardinal): Boolean;
+  external 'QueryFullProcessImageNameW@kernel32.dll stdcall';
+function CloseHandle(Handle: Cardinal): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
 function ConvertSecurityDescriptor(Descriptor: String; Revision: Cardinal;
   var SecurityDescriptor: Cardinal; DescriptorSize: LongInt): Boolean;
   external 'ConvertStringSecurityDescriptorToSecurityDescriptorW@advapi32.dll stdcall';
@@ -132,11 +147,86 @@ begin
     RaiseException(Description + ' (exit code ' + IntToStr(ExitCode) + ').');
 end;
 
-function StopServiceIfRunning: Boolean;
+procedure ReadServiceStatus(Service: Cardinal; var Status: TServiceProcessStatus);
+var
+  BytesNeeded: Cardinal;
+begin
+  if not QueryServiceStatusEx(Service, 0, Status, SizeOf(Status), BytesNeeded) then
+    RaiseException(WindowsError('Could not read the PACS Perde service status'));
+end;
+
+function WaitForServiceStop(Service: Cardinal; var Status: TServiceProcessStatus;
+  Attempts: Integer): Boolean;
+var
+  Attempt: Integer;
+begin
+  ReadServiceStatus(Service, Status);
+  Attempt := 0;
+  while (Status.Status.CurrentState <> ServiceStopped) and (Attempt < Attempts) do
+  begin
+    Sleep(500);
+    Attempt := Attempt + 1;
+    ReadServiceStatus(Service, Status);
+  end;
+  Result := Status.Status.CurrentState = ServiceStopped;
+end;
+
+procedure RecoverStalledService(Service: Cardinal; var Status: TServiceProcessStatus);
+var
+  Process, ProcessId, ImageLength: Cardinal;
+  Image: String;
+  ExitCode: Integer;
+begin
+  if (Status.Status.CurrentState <> ServiceStopPending) or
+     (Status.Status.ServiceType <> ServiceWin32OwnProcess) or (Status.ProcessId = 0) then
+    RaiseException('The PACS Perde service did not reach a recoverable stopping state.');
+
+  ProcessId := Status.ProcessId;
+  Process := OpenProcess(ProcessQueryLimitedInformation, False, ProcessId);
+  if Process = 0 then
+  begin
+    ReadServiceStatus(Service, Status);
+    if Status.Status.CurrentState = ServiceStopped then
+      Exit;
+    RaiseException('Could not identify the stalled PACS Perde service process.');
+  end;
+  try
+    ImageLength := 32768;
+    SetLength(Image, ImageLength);
+    if not QueryFullProcessImageName(Process, 0, Image, ImageLength) then
+    begin
+      ReadServiceStatus(Service, Status);
+      if Status.Status.CurrentState = ServiceStopped then
+        Exit;
+      RaiseException('Could not verify the stalled PACS Perde service executable.');
+    end;
+    SetLength(Image, ImageLength);
+    if CompareText(Image, ExpandConstant('{app}\nssm.exe')) <> 0 then
+      RaiseException('The stalled PACS Perde service does not run the installed service wrapper.');
+
+    ReadServiceStatus(Service, Status);
+    if Status.Status.CurrentState = ServiceStopped then
+      Exit;
+    if (Status.Status.CurrentState <> ServiceStopPending) or
+       (Status.Status.ServiceType <> ServiceWin32OwnProcess) or (Status.ProcessId <> ProcessId) then
+      RaiseException('The PACS Perde service process changed while it was stopping.');
+
+    { Keep the verified process handle open until taskkill has finished using its PID. }
+    Log('Recovering the stalled PACS Perde service instance ' + IntToStr(ProcessId) + '.');
+    ExitCode := RunCommand(ExpandConstant('{sys}\taskkill.exe'),
+      '/PID ' + IntToStr(ProcessId) + ' /T /F');
+    if not WaitForServiceStop(Service, Status, 30) then
+      RaiseException('The PACS Perde service could not be stopped (taskkill exit code ' +
+        IntToStr(ExitCode) + ').');
+  finally
+    CloseHandle(Process);
+  end;
+end;
+
+function StopServiceIfRunning(AllowRecovery: Boolean): Boolean;
 var
   Manager, Service: Cardinal;
-  Status: TServiceStatus;
-  WaitAttempts: Integer;
+  Status: TServiceProcessStatus;
 begin
   Result := False;
   ExistingService := False;
@@ -153,21 +243,16 @@ begin
     end;
     ExistingService := True;
     try
-      if not QueryServiceStatus(Service, Status) then
-        RaiseException(WindowsError('Could not read the PACS Perde service status'));
-      Result := (Status.CurrentState <> ServiceStopped) and
-        (Status.CurrentState <> ServiceStopPending);
-      if Result and not ControlService(Service, 1, Status) then
+      ReadServiceStatus(Service, Status);
+      Result := (Status.Status.CurrentState <> ServiceStopped) and
+        (Status.Status.CurrentState <> ServiceStopPending);
+      if Result and not ControlService(Service, 1, Status.Status) then
         RaiseException(WindowsError('Could not stop the PACS Perde service'));
-      WaitAttempts := 0;
-      while Status.CurrentState <> ServiceStopped do
+      if not WaitForServiceStop(Service, Status, 120) then
       begin
-        if WaitAttempts >= 120 then
+        if not AllowRecovery then
           RaiseException('The PACS Perde service did not stop within 60 seconds.');
-        Sleep(500);
-        WaitAttempts := WaitAttempts + 1;
-        if not QueryServiceStatus(Service, Status) then
-          RaiseException(WindowsError('Could not read the PACS Perde service status'));
+        RecoverStalledService(Service, Status);
       end;
     finally
       CloseServiceHandle(Service);
@@ -375,7 +460,7 @@ begin
   try
     DataDirectory := GetDataDirectory;
     CreateDataDirectory;
-    ServiceWasRunning := StopServiceIfRunning;
+    ServiceWasRunning := StopServiceIfRunning(True);
   except
     Result := GetExceptionMessage;
   end;
@@ -503,7 +588,7 @@ procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
   if Step <> usUninstall then
     Exit;
-  StopServiceIfRunning;
+  StopServiceIfRunning(False);
   if ExistingService then
     RunRequired(ExpandConstant('{sys}\sc.exe'), 'delete "' + ServiceName + '"',
       'Could not remove the PACS Perde service');

@@ -24,12 +24,15 @@ function Install-Setup([string]$Installer, [string]$Scenario) {
     $logFile = Join-Path $env:RUNNER_TEMP "pacs-perde-$Scenario-setup.log"
     Write-Output "Installing $Scenario."
     $result = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOAUTOCUDA',"/LOG=`"$logFile`"" -PassThru -WindowStyle Hidden
-    if (-not $result.WaitForExit(120000) -or $result.ExitCode -ne 0) {
+    if (-not $result.WaitForExit(210000) -or $result.ExitCode -ne 0) {
         sc.exe queryex $serviceName | Write-Output
         if (Test-Path -LiteralPath $logFile) { Get-Content -LiteralPath $logFile -Tail 45 }
         throw "Setup did not finish successfully during $Scenario."
     }
     (Get-Service -Name $serviceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+    if (Select-String -LiteralPath $logFile -SimpleMatch 'Recovering the stalled PACS Perde service instance' -Quiet) {
+        Write-Output 'Setup recovered a stalled service wrapper.'
+    }
 }
 
 function Confirm-Dashboard([int]$Port) {
@@ -69,6 +72,9 @@ if ($baselineJob.jobId -ne 'synthetic-upgrade-job' -or $baselineJob.status -ne '
 
 Install-Setup $newSetup 'upgrade'
 Confirm-Dashboard 18083
+if (Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue) {
+    throw 'The baseline backend still listens after the upgrade.'
+}
 if ((Get-FileHash -LiteralPath $configPath).Hash -ne $configHash) {
     throw 'Setup modified the existing configuration.'
 }
