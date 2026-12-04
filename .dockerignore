@@ -1,5 +1,6 @@
 **
 !Dockerfile
+!LICENSE
 !requirements.txt
 !requirements-cpu.txt
 !requirements-cuda.txt
