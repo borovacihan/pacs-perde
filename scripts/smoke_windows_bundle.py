@@ -62,12 +62,13 @@ def json_response(request):
         return json.load(response)
 
 
-def verify_bundle(bundle: Path) -> None:
+def verify_bundle(bundle: Path, target: str) -> None:
     internal = bundle / "_internal"
     for model_name, (_, digest) in MODELS.items():
         assert has_expected_hash(internal / "models" / model_name, digest), model_name
-    assert (internal / "torch" / "lib" / "torch_cuda.dll").is_file()
-    assert (internal / "onnxruntime" / "capi" / "onnxruntime_providers_cuda.dll").is_file()
+    cuda_target = target == "cuda"
+    assert (internal / "torch" / "lib" / "torch_cuda.dll").is_file() == cuda_target
+    assert (internal / "onnxruntime" / "capi" / "onnxruntime_providers_cuda.dll").is_file() == cuda_target
     assert not (bundle / "config.json").exists() and not (bundle / "pacs_perde.db").exists()
 
     with TemporaryDirectory(prefix="pacs-frozen-smoke-") as temporary:
@@ -157,6 +158,10 @@ def verify_ocr_review(url: str) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("bundle", type=Path, nargs="?", default=Path("dist/windows/pacs_perde_backend"))
-    verify_bundle(parser.parse_args().bundle.resolve())
-    print("Frozen Windows bundle passed the CPU smoke test.")
+    parser.add_argument("bundle", type=Path, nargs="?")
+    parser.add_argument("--target", choices=("cpu", "cuda"), default="cpu")
+    options = parser.parse_args()
+    target_directory = "cpu" if options.target == "cpu" else "full-cuda"
+    bundle = options.bundle or Path("dist/windows", target_directory, "pacs_perde_backend")
+    verify_bundle(bundle.resolve(), options.target)
+    print(f"Frozen Windows {options.target.upper()} bundle passed the CPU smoke test.")

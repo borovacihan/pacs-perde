@@ -1,12 +1,14 @@
-"""Build the CUDA-capable PACS Perde Windows bundle and optional setup executable."""
+"""Build a frozen PACS Perde Windows bundle or the offline CPU installer."""
 
 import argparse
 import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import packages_distributions
 from pathlib import Path
 from urllib.request import urlopen
 from zipfile import ZipFile
@@ -40,22 +42,22 @@ def find_inno_setup(explicit_path: Path | None) -> Path:
     raise SystemExit("Install Inno Setup 6.5 or newer, or pass --iscc PATH.")
 
 
-def check_cuda_build_environment() -> None:
+def check_build_environment(target: str) -> None:
     if sys.platform != "win32" or sys.maxsize <= 2**32:
         raise SystemExit("Build the Windows installer using 64-bit Python on Windows.")
 
     import onnxruntime
     import torch
 
-    try:
-        version("onnxruntime")
-    except PackageNotFoundError:
-        pass
-    else:
-        raise SystemExit("Use a clean CUDA build environment with onnxruntime-gpu only.")
-
-    if not torch.version.cuda or "CUDAExecutionProvider" not in onnxruntime.get_available_providers():
-        raise SystemExit("The Windows release requires CUDA-enabled PyTorch and onnxruntime-gpu.")
+    cuda_target = target == "cuda"
+    expected_ort = "onnxruntime-gpu" if cuda_target else "onnxruntime"
+    installed_ort = {
+        distribution.lower().replace("_", "-")
+        for distribution in packages_distributions().get("onnxruntime", [])
+    }
+    cuda_provider = "CUDAExecutionProvider" in onnxruntime.get_available_providers()
+    if installed_ort != {expected_ort} or bool(torch.version.cuda) != cuda_target or cuda_provider != cuda_target:
+        raise SystemExit(f"Use a clean {target.upper()} build environment with {expected_ort} and matching PyTorch wheels.")
 
 
 def prepare_service_wrapper() -> None:
@@ -70,18 +72,31 @@ def prepare_service_wrapper() -> None:
         archive.write_bytes(data)
     with ZipFile(archive) as zipped:
         (tools / "nssm.exe").write_bytes(zipped.read(f"{NSSM_RELEASE}/win64/nssm.exe"))
+        (tools / "nssm-README.txt").write_bytes(zipped.read(f"{NSSM_RELEASE}/README.txt"))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--installer", action="store_true", help="Also compile the one-file setup executable")
     parser.add_argument("--iscc", type=Path, help="Path to the Inno Setup ISCC.exe compiler")
-    parser.add_argument("--version", default="1.0.0", help="Windows setup display version")
+    parser.add_argument("--version", default="1.0.1", help="Windows setup display version, e.g. 1.0.1")
     parser.add_argument("--model-cache", type=Path, default=Path.home() / ".EasyOCR" / "model")
     args = parser.parse_args()
 
+    if args.installer and args.target != "cpu":
+        parser.error("The setup executable must use the offline CPU bundle")
+    if re.fullmatch(r"\d+\.\d+\.\d+", args.version) is None:
+        parser.error("Use a numeric version such as 1.0.1")
+
     compiler = find_inno_setup(args.iscc) if args.installer else None
-    check_cuda_build_environment()
+    cuda_manifest = WINDOWS_DIST / "cuda" / "pacs-perde-cuda.json"
+    if compiler and cuda_manifest.is_file():
+        manifest_version = json.loads(cuda_manifest.read_text(encoding="utf-8"))["version"]
+        if manifest_version != f"v{args.version}":
+            parser.error(f"The CUDA manifest is for {manifest_version}, expected v{args.version}")
+    check_build_environment(args.target)
+    target_directory = "cpu" if args.target == "cpu" else "full-cuda"
     models = ROOT / "build" / "ocr-models"
     prepare_ocr_models(models, args.model_cache)
     if compiler:
@@ -90,10 +105,12 @@ def main() -> None:
     build_env.pop("PYTHONHOME", None)
     build_env.pop("PYTHONPATH", None)
     build_env["PACS_BUILD_MODELS"] = str(models)
+    build_env["PACS_BUILD_TARGET"] = args.target
     subprocess.run(
         [
             sys.executable, "-E", "-m", "PyInstaller", "--noconfirm",
-            "--workpath", str(BUILD_DIR), "--distpath", str(WINDOWS_DIST),
+            "--workpath", str(BUILD_DIR / target_directory),
+            "--distpath", str(WINDOWS_DIST / target_directory),
             str(ROOT / "pacs_perde_backend.spec"),
         ],
         check=True,

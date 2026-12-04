@@ -1,12 +1,22 @@
 name: Build Windows installer
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      release-version:
+        description: Version shared by the installer and CUDA assets (without the v prefix)
+        required: true
+        default: "1.0.1"
+        type: string
 
 permissions:
   contents: read
 
+env:
+  PACS_RELEASE_VERSION: ${{ inputs.release-version }}
+
 jobs:
-  build:
+  build-cuda:
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -20,9 +30,44 @@ jobs:
           activate-environment: true
           no-project: true
           enable-cache: false
-      - run: uv pip install --torch-backend cu128 -r requirements-cuda.txt PyInstaller==6.22.3
-      - run: python scripts/pyinstaller_build.py --installer
-      - run: python scripts/smoke_windows_bundle.py
+      - run: uv pip install --no-cache --torch-backend cu128 -r requirements-cuda.txt PyInstaller==6.22.3
+      - run: python scripts/pyinstaller_build.py --target cuda --version $env:PACS_RELEASE_VERSION
+      - run: python scripts/smoke_windows_bundle.py --target cuda
+      - run: python scripts/package_windows_cuda.py --version "v$env:PACS_RELEASE_VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
+        with:
+          name: cuda-manifest
+          path: dist/windows/cuda/pacs-perde-cuda.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
+        with:
+          name: pacs-perde-cuda-assets
+          path: dist/windows/cuda/pacs-perde-cuda.*
+          compression-level: 0
+          if-no-files-found: error
+
+  build-installer:
+    needs: build-cuda
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.11.15"
+          python-version: "3.11"
+          activate-environment: true
+          no-project: true
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cuda-manifest
+          path: dist/windows/cuda
+      - run: uv pip install --torch-backend cpu -r requirements-cpu.txt PyInstaller==6.22.3
+      - run: python scripts/pyinstaller_build.py --target cpu --installer --version $env:PACS_RELEASE_VERSION
+      - run: python scripts/smoke_windows_bundle.py --target cpu
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
         with:
           path: dist/windows/installer/pacs-perde-setup.exe

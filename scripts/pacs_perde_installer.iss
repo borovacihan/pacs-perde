@@ -1,8 +1,11 @@
 #ifndef ReleaseVersion
-  #define ReleaseVersion "1.0.0"
+  #define ReleaseVersion "1.0.1"
 #endif
 #ifndef BundleDirectory
-  #define BundleDirectory "..\dist\windows\pacs_perde_backend"
+  #define BundleDirectory "..\dist\windows\cpu\pacs_perde_backend"
+#endif
+#ifndef CudaManifest
+  #define CudaManifest AddBackslash(SourcePath) + "..\dist\windows\cuda\pacs-perde-cuda.json"
 #endif
 
 [Setup]
@@ -24,22 +27,34 @@ OutputBaseFilename=pacs-perde-setup
 Compression=lzma2/fast
 SolidCompression=yes
 DiskSpanning=no
+SetupMutex=PACS-Perde-Setup
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0
 PrivilegesRequired=admin
-UninstallDisplayIcon={app}\pacs_perde_backend.exe
+UninstallDisplayIcon={app}\cpu\v{#ReleaseVersion}\pacs_perde_backend.exe
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#BundleDirectory}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BundleDirectory}\*"; DestDir: "{app}\cpu\v{#ReleaseVersion}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\build\windows\tools\nssm.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\windows\tools\nssm-README.txt"; DestDir: "{app}\licenses\NSSM"; Flags: ignoreversion
+#if FileExists(CudaManifest)
+Source: "{#CudaManifest}"; DestDir: "{tmp}"; DestName: "pacs-perde-cuda.json"; Flags: deleteafterinstall
+#endif
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\cuda\v{#ReleaseVersion}"
+Type: dirifempty; Name: "{app}\cuda"
 
 [Icons]
 Name: "{group}\PACS Perde Dashboard"; Filename: "{code:GetDashboardUrl}"
 Name: "{autodesktop}\PACS Perde Dashboard"; Filename: "{code:GetDashboardUrl}"; Tasks: desktopicon
+
+[Run]
+Filename: "{code:GetDashboardUrl}"; Description: "Open PACS Perde"; Flags: shellexec nowait postinstall skipifsilent
 
 [Code]
 const
@@ -47,6 +62,8 @@ const
   DataRegistryKey = 'Software\BRVsoftware\PACS-Perde';
   DirectoryAcl = 'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)';
   HexDigits = '0123456789abcdef';
+  DefaultDashboardPort = 8000;
+  DefaultOrthancUrl = 'http://127.0.0.1:8042';
   ServiceStopped = 1;
   ServiceStopPending = 3;
 
@@ -67,6 +84,7 @@ type
   end;
 
 var
+  OrthancPage: TInputOptionWizardPage;
   ConfigPage: TInputQueryWizardPage;
   DataDirectory: String;
   ExistingService: Boolean;
@@ -212,7 +230,9 @@ var
   Line, Suffix, Digits: String;
   i, Position, Port: Integer;
 begin
-  Port := StrToIntDef(ConfigPage.Values[0], 8000);
+  Port := DefaultDashboardPort;
+  if OrthancPage.SelectedValueIndex = 1 then
+    Port := StrToIntDef(Trim(ConfigPage.Values[0]), Port);
   if LoadStringsFromFile(GetDataDirectory + '\config.json', Lines) then
     for i := 0 to GetArrayLength(Lines) - 1 do
     begin
@@ -262,18 +282,30 @@ end;
 
 procedure WriteNewConfig;
 var
-  ConfigPath: String;
+  ConfigPath, OrthancUrl, OrthancUser, OrthancPassword: String;
+  Port: Integer;
   Lines: TArrayOfString;
 begin
   ConfigPath := DataDirectory + '\config.json';
   if FileExists(ConfigPath) then
     Exit;
+  Port := DefaultDashboardPort;
+  OrthancUrl := DefaultOrthancUrl;
+  OrthancUser := '';
+  OrthancPassword := '';
+  if OrthancPage.SelectedValueIndex = 1 then
+  begin
+    Port := StrToInt(Trim(ConfigPage.Values[0]));
+    OrthancUrl := Trim(ConfigPage.Values[1]);
+    OrthancUser := ConfigPage.Values[2];
+    OrthancPassword := ConfigPage.Values[3];
+  end;
   SetArrayLength(Lines, 7);
   Lines[0] := '{';
-  Lines[1] := '  "PORT": ' + IntToStr(StrToInt(Trim(ConfigPage.Values[0]))) + ',';
-  Lines[2] := '  "ORTHANC_URL": ' + JsonString(Trim(ConfigPage.Values[1])) + ',';
-  Lines[3] := '  "ORTHANC_USER": ' + JsonString(ConfigPage.Values[2]) + ',';
-  Lines[4] := '  "ORTHANC_PASSWORD": ' + JsonString(ConfigPage.Values[3]) + ',';
+  Lines[1] := '  "PORT": ' + IntToStr(Port) + ',';
+  Lines[2] := '  "ORTHANC_URL": ' + JsonString(OrthancUrl) + ',';
+  Lines[3] := '  "ORTHANC_USER": ' + JsonString(OrthancUser) + ',';
+  Lines[4] := '  "ORTHANC_PASSWORD": ' + JsonString(OrthancPassword) + ',';
   Lines[5] := '  "COMPUTE_MODE": "auto"';
   Lines[6] := '}';
   if not SaveStringsToUTF8FileWithoutBOM(ConfigPath + '.tmp', Lines, False) then
@@ -287,20 +319,32 @@ end;
 
 procedure InitializeWizard;
 begin
-  ConfigPage := CreateInputQueryPage(wpSelectDir, 'PACS Perde configuration',
+  OrthancPage := CreateInputOptionPage(wpSelectDir, 'Orthanc connection',
+    'Choose your Orthanc server', 'Select the Orthanc server PACS Perde should connect to.', True, False);
+  OrthancPage.Add('Use Orthanc on this computer');
+  OrthancPage.Add('Use a custom Orthanc server');
+  OrthancPage.SelectedValueIndex := 0;
+
+  ConfigPage := CreateInputQueryPage(OrthancPage.ID, 'PACS Perde configuration',
     'Dashboard and Orthanc connection',
     'Enter the local dashboard port and the REST API address of your existing Orthanc server.');
   ConfigPage.Add('Dashboard port', False);
   ConfigPage.Add('Orthanc URL', False);
   ConfigPage.Add('Orthanc username (optional)', False);
   ConfigPage.Add('Orthanc password (optional)', True);
-  ConfigPage.Values[0] := '8000';
-  ConfigPage.Values[1] := 'http://127.0.0.1:8042';
+  ConfigPage.Values[0] := IntToStr(DefaultDashboardPort);
+  ConfigPage.Values[1] := DefaultOrthancUrl;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
+var
+  ConfigExists: Boolean;
 begin
-  Result := (PageID = ConfigPage.ID) and FileExists(GetDataDirectory + '\config.json');
+  Result := False;
+  if (PageID <> OrthancPage.ID) and (PageID <> ConfigPage.ID) then
+    Exit;
+  ConfigExists := FileExists(GetDataDirectory + '\config.json');
+  Result := ConfigExists or ((PageID = ConfigPage.ID) and (OrthancPage.SelectedValueIndex = 0));
 end;
 
 function NextButtonClick(PageID: Integer): Boolean;
@@ -343,6 +387,76 @@ begin
     Name + ' "' + Value + '"', 'Could not configure the PACS Perde service');
 end;
 
+procedure EnsureDataEnvironment;
+var
+  Key, Environment: String;
+begin
+  Key := 'SYSTEM\CurrentControlSet\Services\' + ServiceName + '\Parameters';
+  Environment := '';
+  RegQueryMultiStringValue(HKLM, Key, 'AppEnvironmentExtra', Environment);
+  while Copy(Environment, Length(Environment), 1) = #0 do
+    Delete(Environment, Length(Environment), 1);
+  if Pos(#0 + 'PACS_DATA_DIR=', #0 + Uppercase(Environment)) = 0 then
+  begin
+    if Environment <> '' then
+      Environment := Environment + #0;
+    Environment := Environment + 'PACS_DATA_DIR=' + DataDirectory;
+  end;
+  if Pos(#0 + 'EASYOCR_MODULE_PATH=', #0 + Uppercase(Environment)) = 0 then
+    Environment := Environment + #0 + 'EASYOCR_MODULE_PATH=' + DataDirectory + '\easyocr';
+  if not RegWriteMultiStringValue(HKLM, Key, 'AppEnvironmentExtra', Environment) then
+    RaiseException('Could not configure the PACS Perde service environment.');
+end;
+
+function SkipCudaSetup: Boolean;
+var
+  Index: Integer;
+begin
+  Result := True;
+  for Index := 1 to ParamCount do
+    if CompareText(ParamStr(Index), '/NOAUTOCUDA') = 0 then
+      Exit;
+  Result := False;
+end;
+
+procedure CudaSetupLog(const Line: String; const Error, FirstLine: Boolean);
+begin
+  Log(Line);
+  if not Error and ((Pos('Downloading ', Line) = 1) or (Pos('Verifying ', Line) = 1)) then
+    WizardForm.StatusLabel.Caption := Line;
+end;
+
+function PreferredBackend(CpuExe: String): String;
+var
+  Manifest, CudaExe, PreviousStatus: String;
+  ExitCode: Integer;
+begin
+  Result := CpuExe;
+  Manifest := ExpandConstant('{tmp}\pacs-perde-cuda.json');
+  if SkipCudaSetup or not FileExists(Manifest) then
+    Exit;
+  PreviousStatus := WizardForm.StatusLabel.Caption;
+  WizardForm.StatusLabel.Caption := 'Checking and preparing optional NVIDIA CUDA support...';
+  try
+    try
+      if ExecAndLogOutput(CpuExe, '--provision-windows-cuda "' + Manifest + '" "' +
+        ExpandConstant('{app}\cuda') + '" "' + DataDirectory + '"',
+        ExpandConstant('{app}'), SW_SHOWNORMAL, ewWaitUntilTerminated, ExitCode, @CudaSetupLog) then
+      begin
+        CudaExe := ExpandConstant('{app}\cuda\v{#ReleaseVersion}\pacs_perde_backend.exe');
+        if (ExitCode = 0) and FileExists(CudaExe) then
+          Result := CudaExe
+        else if ExitCode <> 2 then
+          Log('Optional CUDA setup did not finish. PACS Perde will use the CPU backend.');
+      end;
+    except
+      Log('Using the CPU backend. ' + GetExceptionMessage);
+    end;
+  finally
+    WizardForm.StatusLabel.Caption := PreviousStatus;
+  end;
+end;
+
 procedure CurStepChanged(Step: TSetupStep);
 var
   ServiceExe, WrapperExe: String;
@@ -350,7 +464,7 @@ begin
   if Step <> ssPostInstall then
     Exit;
   WriteNewConfig;
-  ServiceExe := ExpandConstant('{app}\pacs_perde_backend.exe');
+  ServiceExe := PreferredBackend(ExpandConstant('{app}\cpu\v{#ReleaseVersion}\pacs_perde_backend.exe'));
   WrapperExe := ExpandConstant('{app}\nssm.exe');
   if not ExistingService then
   begin
@@ -359,11 +473,9 @@ begin
     ServiceCreated := True;
     if DataDirectory <> ExpandConstant('{app}') then
       SetServiceOption('ObjectName', 'NT AUTHORITY\LocalService');
-    RunRequired(WrapperExe, 'set "' + ServiceName + '" AppEnvironmentExtra "PACS_DATA_DIR=' +
-      DataDirectory + '" "EASYOCR_MODULE_PATH=' + DataDirectory + '\easyocr"',
-      'Could not configure the PACS Perde service environment');
     SetServiceOption('Start', 'SERVICE_AUTO_START');
   end;
+  EnsureDataEnvironment;
   SetServiceOption('Application', ServiceExe);
   SetServiceOption('AppDirectory', ExpandConstant('{app}'));
   SetServiceOption('AppStdout', DataDirectory + '\uvicorn.log');
