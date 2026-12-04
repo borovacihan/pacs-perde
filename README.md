@@ -75,6 +75,8 @@ PACS Perde processes **single-frame DICOM instances** with a decodable preview. 
 
 Controlled tests checked masking of known burned-in text in synthetic images. The verification report also documents US review and MG preview on an existing Orthanc installation. [Synthetic and Orthanc integration verification](docs/verification.md)
 
+Additional downloads exercised single-frame XC, SM, and an RTIMAGE machine QA sample, plus multiframe preview and export limits for OPT, SM, RTDOSE, and SEG. The report also records a job-status defect observed on non-pixel objects. [Additional modality verification](docs/additional-modality-verification.md)
+
 Review OCR proposals before export. Visual review checks the placement of selected masks and whether measurements and orientation marks stay readable.
 
 ## Checks and builds
