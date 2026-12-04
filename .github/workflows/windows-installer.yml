@@ -12,6 +12,10 @@ on:
         description: Existing GitHub release draft ID to attach verified assets to
         required: false
         type: string
+      build-run-id:
+        description: Reuse the artifacts of a Windows workflow whose two build jobs passed
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -21,6 +25,7 @@ env:
 
 jobs:
   build-cuda:
+    if: inputs.build-run-id == ''
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -116,8 +121,14 @@ jobs:
 
   verify-upgrade:
     needs: build-installer
+    if: ${{ !cancelled() && (needs.build-installer.result == 'success' || inputs.build-run-id != '') }}
     runs-on: windows-2025
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -129,17 +140,41 @@ jobs:
           activate-environment: true
           no-project: true
           enable-cache: false
+      - name: Verify the build revision
+        id: revision
+        shell: pwsh
+        env:
+          BUILD_RUN_ID: ${{ inputs.build-run-id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $revision = $env:GITHUB_SHA
+          if ($env:BUILD_RUN_ID) {
+            if ($env:BUILD_RUN_ID -notmatch '^[1-9][0-9]*$') { throw 'Invalid build run ID.' }
+            $base = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN_ID"
+            $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+            $build = Invoke-RestMethod $base -Headers $headers
+            $jobs = (Invoke-RestMethod "$base/jobs" -Headers $headers).jobs
+            if ($build.path -ne '.github/workflows/windows-installer.yml' -or
+                @($jobs | Where-Object { $_.name -in @('build-cuda','build-installer') -and $_.conclusion -eq 'success' }).Count -ne 2) {
+              throw 'Both build jobs must have passed in the specified Windows workflow.'
+            }
+            $revision = $build.head_sha
+          }
+          if ($revision -notmatch '^[0-9a-f]{40}$') { throw 'Invalid build commit.' }
+          "sha=$revision" >> $env:GITHUB_OUTPUT
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: windows-setup
           path: release-assets
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build-run-id || github.run_id }}
       - name: Verify settings and history through a v1.0.2 upgrade
         shell: pwsh
         run: ./scripts/verify_windows_upgrade.ps1 -Setup release-assets/pacs-perde-setup.exe
 
   attach-draft:
-    if: inputs.draft-release-id != ''
-    needs: [build-cuda, build-installer, verify-upgrade]
+    if: ${{ !cancelled() && inputs.draft-release-id != '' && needs.verify-upgrade.result == 'success' }}
+    needs: verify-upgrade
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -153,12 +188,17 @@ jobs:
         with:
           name: pacs-perde-cuda-assets
           path: release-assets
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build-run-id || github.run_id }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: windows-setup
           path: release-assets
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build-run-id || github.run_id }}
       - name: Attach verified assets to the draft
         env:
           GH_TOKEN: ${{ github.token }}
           PACS_RELEASE_ID: ${{ inputs.draft-release-id }}
-        run: python3 scripts/attach_windows_release.py --directory release-assets --draft-id "$PACS_RELEASE_ID" --tag "v$PACS_RELEASE_VERSION"
+          PACS_BUILD_REVISION: ${{ needs.verify-upgrade.outputs.revision }}
+        run: python3 scripts/attach_windows_release.py --directory release-assets --draft-id "$PACS_RELEASE_ID" --tag "v$PACS_RELEASE_VERSION" --revision "$PACS_BUILD_REVISION"

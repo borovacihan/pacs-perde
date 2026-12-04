@@ -79,5 +79,6 @@ if __name__ == "__main__":
     parser.add_argument("--directory", required=True, type=Path)
     parser.add_argument("--draft-id", required=True)
     parser.add_argument("--tag", required=True)
+    parser.add_argument("--revision", default=os.getenv("GITHUB_SHA"))
     args = parser.parse_args()
-    attach_assets(os.environ["GITHUB_REPOSITORY"], args.draft_id, os.environ["GITHUB_SHA"], args.tag, args.directory)
+    attach_assets(os.environ["GITHUB_REPOSITORY"], args.draft_id, args.revision, args.tag, args.directory)
