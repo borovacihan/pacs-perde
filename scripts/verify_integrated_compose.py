@@ -119,7 +119,7 @@ def verify_masks(instance, label, source):
         sleep(0.25)
     assert job["status"] == "completed" and job["failedInstances"] == 0, job
     found = read_json(PACS_PERDE, f"{job_url}/review")
-    assert any(region["detectedText"] for region in found), "Expected burned-in fixture text detected by OCR"
+    assert found and all(region["detectedText"] is None for region in found), "Expected OCR regions without retained text"
 
     masked = dcmread(BytesIO(download_one(job_url, "dicom", ".dcm")))
     assert masked.PatientID == str(masked.PatientName) == "ANONYMIZED"

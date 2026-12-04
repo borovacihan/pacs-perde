@@ -1,9 +1,23 @@
 import json
 import urllib.request
 import urllib.error
+from urllib.parse import quote
 import base64
 from typing import Dict, Any, List, Optional
 from backend.app.config import ORTHANC_URL, ORTHANC_USER, ORTHANC_PASSWORD
+
+
+class OrthancRequestError(RuntimeError):
+    def __init__(self, status: int | None = None):
+        self.status = status
+        super().__init__(f"Orthanc returned HTTP {status}." if status else "Could not connect to Orthanc.")
+
+
+def failure_category(error: Exception) -> str:
+    if isinstance(error, OrthancRequestError):
+        return f"Orthanc HTTP {error.status}" if error.status else "Orthanc connection failure"
+    return type(error).__name__
+
 
 class OrthancClient:
     def __init__(self):
@@ -14,7 +28,10 @@ class OrthancClient:
             auth_b64 = base64.b64encode(auth_str.encode('utf-8')).decode('utf-8')
             self.headers["Authorization"] = f"Basic {auth_b64}"
 
-    def _request(self, method: str, path: str, data: Optional[Any] = None, is_binary_response: bool = False) -> Any:
+    def _request(
+        self, method: str, path: str, data: Optional[Any] = None, is_binary_response: bool = False,
+        *, content_type: str = "application/octet-stream",
+    ) -> Any:
         url = f"{self.base_url}{path}"
         req_headers = dict(self.headers)
         
@@ -25,7 +42,7 @@ class OrthancClient:
                 req_headers["Content-Type"] = "application/json"
             else:
                 req_data = data
-                req_headers["Content-Type"] = "application/octet-stream"
+                req_headers["Content-Type"] = content_type
 
         req = urllib.request.Request(url, data=req_data, headers=req_headers, method=method)
         try:
@@ -40,11 +57,11 @@ class OrthancClient:
                     return json.loads(body.decode('utf-8'))
                 except Exception:
                     return body.decode('utf-8')
-        except urllib.error.HTTPError as e:
-            err_body = e.read().decode('utf-8') if e.fp else str(e)
-            raise RuntimeError(f"Orthanc API error {e.code} on {method} {path}: {err_body}")
-        except urllib.error.URLError as e:
-            raise RuntimeError(f"Orthanc connection error on {method} {path}: {e.reason}")
+        except urllib.error.HTTPError as error:
+            error.close()
+            raise OrthancRequestError(error.code) from None
+        except urllib.error.URLError:
+            raise OrthancRequestError() from None
 
     def get_system_info(self) -> Dict[str, Any]:
         return self._request("GET", "/system")
@@ -60,6 +77,9 @@ class OrthancClient:
 
     def get_instance(self, instance_id: str) -> Dict[str, Any]:
         return self._request("GET", f"/instances/{instance_id}")
+
+    def get_instance_file(self, instance_id: str) -> bytes:
+        return self._request("GET", f"/instances/{instance_id}/file", is_binary_response=True)
 
     def get_instance_tags(self, instance_id: str) -> Dict[str, Any]:
         return self._request("GET", f"/instances/{instance_id}/simplified-tags")
@@ -118,12 +138,12 @@ class OrthancClient:
         }
         return self._request("PUT", f"/modalities/{name}", data=payload)
 
-    def store_to_modality(self, modality_name: str, resource_ids: List[str]) -> Any:
-        payload = {
-            "Resources": resource_ids,
-            "Asynchronous": True
-        }
-        return self._request("POST", f"/modalities/{modality_name}/store", data=payload)
+    def store_instance_to_modality(self, modality_name: str, dicom_bytes: bytes) -> dict:
+        path = f"/modalities/{quote(modality_name, safe='')}/store-straight"
+        result = self._request("POST", path, data=dicom_bytes, content_type="application/dicom")
+        if not isinstance(result, dict) or not result.get("SOPInstanceUID"):
+            raise RuntimeError("Orthanc did not confirm the DICOM transfer.")
+        return result
 
     def delete_modality(self, name: str) -> Any:
         return self._request("DELETE", f"/modalities/{name}")

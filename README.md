@@ -1,6 +1,6 @@
 # PACS Perde
 
-PACS Perde helps prepare DICOM images for research and teaching. Orthanc stores the studies, and PACS Perde finds text written into the image. Review suggested masks beside the original, then apply them to a copy and export it or send it to another PACS.
+PACS Perde helps prepare DICOM images for research and teaching. Orthanc stores the studies, and PACS Perde finds text written into the image. Review suggested masks beside the original, then apply them to a copy. ZIP downloads and PACS transfers include derived files that pass output verification.
 
 **[Download PACS Perde for Windows (.exe)](https://github.com/borovacihan/pacs-perde/releases/latest/download/pacs-perde-setup.exe)**
 
@@ -22,6 +22,8 @@ Setup requires Windows 10 or 11 (64-bit). PACS Perde connects to an existing Ort
 2. If Windows asks whether to let the installer make changes, choose **Yes**.
 3. Choose **Use Orthanc on this computer** for a local server. For a different server, choose **Use a custom Orthanc server** and enter the connection details from your PACS or IT team. Continue to **Install**.
 4. Leave **Open PACS Perde** selected and click **Finish** to open the dashboard in your browser. You can also open **PACS Perde Dashboard** from the Windows Start menu.
+
+To upgrade, close the dashboard and run the new Setup over the existing installation. Setup reuses the current Orthanc settings and job database. For outputs processed before v1.0.3, create a new masking job after upgrading so the new verification can run.
 
 ## Run PACS Perde and Orthanc together
 
@@ -54,16 +56,22 @@ On Linux, this mode runs only PACS Perde and can reach Orthanc on the same host 
 docker compose up -d --build
 ```
 
-Open [the local dashboard](http://127.0.0.1:8000/dashboard/). Keep the dashboard local unless you deploy it behind an access-controlled gateway.
+Open [the local dashboard](http://127.0.0.1:8000/dashboard/). The default installation is for use on the local computer.
+
+For a shared deployment, follow the [authenticated HTTPS setup](docs/shared-deployment.md).
 
 ## Mask your first study
 
 1. Start with a study in Orthanc. If you are using the combined Docker stack, you can upload a DICOM study in Orthanc Web or send it to the `ORTHANC` receiver above.
 2. In PACS Perde, open **Find studies**, select the study, and click **Start review job**.
 3. When the job shows **Needs review**, choose **Review masks**. Compare the original and masked preview side by side. Select proposed areas, draw any missing masks, and click **Apply selected masks**. PACS Perde keeps the original in Orthanc and saves a derived copy.
-4. When the job completes, open **Output options** to download a DICOM or JPEG ZIP, or choose **Send to PACS** to send the DICOM output to a configured destination.
+4. When the job completes, open **Output options** to download a DICOM or JPEG ZIP, or choose **Send to PACS** to send the verified DICOM output to a configured destination.
 
-The preview can show the first frame of a multi-frame image. PACS Perde blocks masking and export for selections that include multi-frame images. Review masks before sharing the output and check that measurements and orientation marks stay readable.
+### When output is blocked
+
+ZIP downloads and PACS transfers use the same verification rules. A study you decline, a source image, or a derived image that fails a check is excluded. If a job has zero verified files, its output is unavailable. Check the job result, correct any masks that still need attention, and run a new job when needed. The review overlay keeps the detected regions and confidence, while recognized text from the image is used only during processing. [ZIP and PACS verification](docs/export-verification.md)
+
+The preview can show the first frame of a multi-frame image. PACS Perde blocks masking and export for selections that include multi-frame images. Before sharing, inspect the result for patient information the OCR may have missed and check that measurements and orientation marks stay readable.
 
 ## Screenshots
 
@@ -125,4 +133,8 @@ uv run python -m pytest tests -p no:cacheprovider -q
 
 Set `PACS_COMPUTE_MODE=cpu` when running tests. The [Windows installer workflow](.github/workflows/windows-installer.yml) builds and smoke-tests the CPU and CUDA payloads. For a local setup build, install the CPU build dependencies from the workflow in a fresh virtual environment and run `python scripts/pyinstaller_build.py --target cpu --installer` with Inno Setup 6.7 or newer. This builds a CPU-only Setup if no CUDA release manifest is provided. The build places the setup executable under `dist/windows/installer`.
 
-See [the release checklist](docs/release-checklist.md) for build and verification status.
+See [the release checklist](docs/release-checklist.md) for build and verification status. For suspected unintended disclosure or other security issues, see the [security policy](SECURITY.md).
+
+## License
+
+PACS Perde is available under the [MIT License](LICENSE). The Windows distribution includes the notices for its bundled third-party components.

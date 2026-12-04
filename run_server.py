@@ -29,11 +29,13 @@ def main() -> None:
             host=BIND_HOST,
             port=PORT,
             log_level=LOG_LEVEL.lower(),
+            access_log=False,
+            proxy_headers=False,
             reload=False,
             workers=1
         )
-    except Exception as e:
-        logger.error(f"Uvicorn server crashed: {e}")
+    except Exception as error:
+        logger.error("Uvicorn server stopped (%s)", type(error).__name__)
         sys.exit(1)
 
 

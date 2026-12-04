@@ -27,7 +27,7 @@ def cuda_memory() -> tuple[int, int] | None:
             inactive = torch.cuda.memory_reserved() - torch.cuda.memory_allocated()
             return min(total, free + max(0, inactive)), total
     except (ImportError, RuntimeError, OSError) as error:
-        logger.debug("CUDA memory query unavailable: %s", error)
+        logger.debug("CUDA memory query unavailable (%s)", type(error).__name__)
     return None
 
 
@@ -64,4 +64,4 @@ def empty_cuda_cache() -> None:
         if torch.cuda.is_initialized():
             torch.cuda.empty_cache()
     except (ImportError, RuntimeError, OSError) as error:
-        logger.debug("Could not release cached CUDA memory: %s", error)
+        logger.debug("Could not release cached CUDA memory (%s)", type(error).__name__)

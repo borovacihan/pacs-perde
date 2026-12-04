@@ -188,9 +188,10 @@ def test_jobs_use_individual_boxes_for_same_size_images(monkeypatch, tmp_path, m
 
     def apply(**kwargs):
         applied.update(kwargs["res_dets"])
-        return "output-study"
+        return "output-study", {"derived-instance": "0" * 64}
 
     monkeypatch.setattr(jobs, "apply_pixel_masking_to_resource", apply)
+    monkeypatch.setattr(jobs, "verify_masked_resource", lambda *args: (True, []))
     monkeypatch.setattr(jobs, "pre_generate_exports", lambda job_id: None)
     monkeypatch.setattr(jobs, "cleanup_duplicate_jobs", lambda job_id: None)
     monkeypatch.setattr(db, "DATABASE_PATH", tmp_path / "review.db")

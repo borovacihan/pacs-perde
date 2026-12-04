@@ -1,5 +1,4 @@
 -r requirements-cpu.txt
 httpx2>=2,<3
-pydicom==3.0.2
 pytest==9.2.0
 PyInstaller==6.22.3

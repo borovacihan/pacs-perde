@@ -4,10 +4,10 @@ FROM python:3.11-slim-bookworm AS dicom-receiver
 
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /opt/pacs-perde
-COPY requirements-dicom.txt ./
+COPY requirements-dicom.txt requirements.txt ./
 RUN --mount=from=uv,source=/uv,target=/bin/uv \
     uv pip install --system --no-cache -r requirements-dicom.txt
-COPY backend/dicom_receiver.py ./
+COPY backend/dicom_receiver.py LICENSE ./
 USER 10001:10001
 CMD ["python", "dicom_receiver.py"]
 
@@ -19,7 +19,8 @@ ARG REQUIREMENTS_VARIANT=cpu
 LABEL org.opencontainers.image.title="PACS Perde" \
       org.opencontainers.image.vendor="BRVsoftware" \
       org.opencontainers.image.authors="Cihan Borova" \
-      org.opencontainers.image.url="https://brvsoftware.com"
+      org.opencontainers.image.url="https://brvsoftware.com" \
+      org.opencontainers.image.licenses="MIT"
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -42,7 +43,7 @@ RUN python scripts/prepare_ocr_models.py ./models \
 
 COPY backend ./backend
 COPY profiles ./profiles
-COPY run_server.py .
+COPY run_server.py LICENSE ./
 
 USER 10001:10001
 CMD ["python", "run_server.py"]

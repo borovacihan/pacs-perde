@@ -59,6 +59,7 @@ datas = [
     (str(root / "backend" / "app" / "static" / "translations.js"), "backend/app/static"),
     (str(root / "profiles" / "research-deid-v1.yaml"), "profiles"),
     (str(root / "profiles" / "test-fast-deid.yaml"), "profiles"),
+    (str(root / "LICENSE"), "licenses/pacs-perde"),
     (str(Path(sys.base_prefix) / "LICENSE.txt"), "licenses/cpython"),
     *((str(model_dir / name), "models") for name in model_names),
 ]

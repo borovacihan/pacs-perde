@@ -1,5 +1,5 @@
 #ifndef ReleaseVersion
-  #define ReleaseVersion "1.0.2"
+  #define ReleaseVersion "1.0.3"
 #endif
 #ifndef BundleDirectory
   #define BundleDirectory "..\dist\windows\cpu\pacs_perde_backend"

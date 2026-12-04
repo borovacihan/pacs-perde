@@ -2532,7 +2532,7 @@
         const manual = det.reason === 'manual' ? ' manual' : '';
         rect.setAttribute('class', `bbox-rect ${det.approved ? 'approved' : 'rejected'}${manual}`);
         const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-        title.textContent = det.detectedText || t(manual ? 'manualMask' : 'detectedArea');
+        title.textContent = t(manual ? 'manualMask' : 'detectedArea');
         rect.append(title);
         if (!reviewReadOnly) {
           rect.onclick = () => {
@@ -2550,7 +2550,7 @@
         const row = document.createElement('div');
         row.className = 'detection-row';
         const manual = det.reason === 'manual';
-        const name = manual ? t('manualMask') : det.detectedText || t('detectedArea');
+        const name = t(manual ? 'manualMask' : 'detectedArea');
         const confidence = det.confidence == null ? '' : ` · ${t('confidence', { percent: Math.round(det.confidence * 100) })}`;
         const reasons = (det.reason || '').split('|').map(reason => t(maskReasons[reason.split(/[:;]/, 1)[0]] || reason));
         const reasonLabel = manual ? t('drawnByOperator') : [...new Set(reasons)].join(' · ') + confidence;

@@ -1,8 +1,17 @@
+import hashlib
+import io
+import json
+import zipfile
+
 import yaml
 import logging
 import threading
 import cv2
 import numpy as np
+from pydicom import FileMetaDataset, dcmread, dcmwrite
+from pydicom.datadict import tag_for_keyword
+from pydicom.pixels import apply_color_lut, apply_modality_lut, apply_voi_lut
+from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -11,7 +20,7 @@ from typing import Dict, Any, List, Optional, Tuple
 
 from backend.app.config import PROFILES_DIR, EXPORTS_DIR
 from backend.app.storage import db
-from backend.app.orthanc_client import OrthancClient
+from backend.app.orthanc_client import OrthancClient, failure_category
 from backend.app.masker.payload_builder import build_mask_payload
 from backend.app.ocr import preprocess, reader, rules, regions
 
@@ -74,7 +83,7 @@ def resolve_new_id(client: OrthancClient, result: Any, expected_type: str, origi
                                 logger.info(f"Match found: Study {study_id} is the anonymized study for original {original_id}")
                                 return study_id
                 except Exception as match_err:
-                    logger.warning(f"Error tracing anonymized study matching: {match_err}")
+                    logger.warning("Error matching an anonymized study (%s)", failure_category(match_err))
             
             if studies and len(studies) > 0:
                 first_study = studies[0]
@@ -82,7 +91,7 @@ def resolve_new_id(client: OrthancClient, result: Any, expected_type: str, origi
                     return first_study.get("ID")
                 return first_study
         except Exception as e:
-            logger.error(f"Failed to resolve study from patient {res_id}: {e}")
+            logger.error("Failed to resolve a study from its patient resource (%s)", failure_category(e))
             
     # If we expected a Series but got a Patient or Study
     elif expected_type == "Series" and res_type in ("Patient", "Study"):
@@ -100,7 +109,7 @@ def resolve_new_id(client: OrthancClient, result: Any, expected_type: str, origi
                         return first_series.get("ID")
                     return first_series
         except Exception as e:
-            logger.error(f"Failed to resolve series from {res_type} {res_id}: {e}")
+            logger.error("Failed to resolve a series (%s)", failure_category(e))
             
     return res_id
 
@@ -131,8 +140,8 @@ def resolve_instances_for_resource(client: OrthancClient, resource_id: str) -> L
             if instances:
                 return instances
         except Exception as exc:
-            errors.append(str(exc))
-    raise RuntimeError(f"Unable to resolve Orthanc resource {resource_id} to instances: {' | '.join(errors)}")
+            errors.append(failure_category(exc))
+    raise RuntimeError(f"Unable to resolve Orthanc resource to instances: {' | '.join(errors)}")
 
 
 def load_profile(profile_name: str) -> Dict[str, Any]:
@@ -482,7 +491,7 @@ def detect_ocr_mask_regions(
         try:
             return protect_medical_viewport(merged_regions, img, width, height, ocr_cfg)
         except Exception as roi_err:
-            logger.error("Viewport protection failed for %s: %s", instance_id, roi_err)
+            logger.error("Viewport protection failed for %s (%s)", instance_id, failure_category(roi_err))
         
     return merged_regions
 
@@ -549,68 +558,59 @@ def select_sample_indices(total: int, max_samples: int = 2) -> List[int]:
             break
     return selected
 
+class OutputIntegrityError(RuntimeError):
+    """Orthanc no longer has the exact DICOM bytes recorded for this output."""
+
+
+def read_validated_instance(client: OrthancClient, instance_id: str, digest: str) -> bytes:
+    try:
+        raw = client.get_instance_file(instance_id)
+    except Exception:
+        raise OutputIntegrityError("A validated output is unavailable in Orthanc.") from None
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise OutputIntegrityError("A validated output has changed in Orthanc.")
+    return raw
+
+
+def render_derived_image(dicom) -> np.ndarray:
+    pixels = dicom.pixel_array
+    if dicom.PhotometricInterpretation == "PALETTE COLOR":
+        pixels = apply_color_lut(pixels, dicom)
+    if pixels.ndim == 3:
+        if pixels.dtype != np.uint8:
+            pixels = cv2.normalize(pixels, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
+        return cv2.cvtColor(pixels, cv2.COLOR_RGB2BGR)
+
+    pixels = apply_voi_lut(apply_modality_lut(pixels, dicom), dicom)
+    pixels = cv2.normalize(pixels.astype(np.float64), None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
+    if dicom.PhotometricInterpretation == "MONOCHROME1":
+        pixels = cv2.bitwise_not(pixels)
+    return pixels
+
+
 def verify_masked_resource(
     client: OrthancClient,
-    new_id: str,
-    resource_type: str,
-    profile: Dict[str, Any]
+    instances: Dict[str, str],
+    profile: Dict[str, Any],
 ) -> Tuple[bool, List[str]]:
-    """
-    Reruns OCR on the newly masked resource to verify no sensitive text remains in protected zones.
-    Uses Series-based sampling to verify only a subset of slices per series.
-    """
+    """Rerun OCR on every derived instance that can leave the job."""
     try:
-        instances = resolve_instances_for_resource(client, new_id)
-            
         sensitive_findings = []
-        
         ocr_cfg = profile.get("ocr", {})
         langs = ocr_cfg.get("languages", ["en", "tr"])
         gpu = ocr_cfg.get("gpu", False)
-        
+
         zones = profile.get("zones", {})
         top_ratio = zones.get("top_band_ratio", 0.0)
         bottom_ratio = zones.get("bottom_band_ratio", 0.0)
         left_ratio = zones.get("left_band_ratio", 0.0)
         right_ratio = zones.get("right_band_ratio", 0.0)
-        
-        # Group resolved instances by ParentSeries
-        series_groups = {}
-        for inst in instances:
-            inst_id = inst["ID"] if isinstance(inst, dict) else inst
-            
-            # Get parent series ID
-            series_id = None
-            if isinstance(inst, dict):
-                series_id = inst.get("ParentSeries")
-            
-            if not series_id:
-                try:
-                    inst_details = client.get_instance(inst_id)
-                    series_id = inst_details.get("ParentSeries")
-                except Exception as ex:
-                    logger.warning(f"Could not fetch instance details for {inst_id} during validation: {ex}")
-                    series_id = "unknown_series"
-                    
-            if series_id not in series_groups:
-                series_groups[series_id] = []
-            series_groups[series_id].append(inst)
 
-        # Sample instances for validation
-        sampled_instances = []
-        validation_samples = int(ocr_cfg.get("max_validation_samples_per_series", ocr_cfg.get("max_samples_per_series", 2)))
-        for series_id, inst_list in series_groups.items():
-            N = len(inst_list)
-            sampled_indices = select_sample_indices(N, validation_samples)
-            for idx in sampled_indices:
-                if idx < N:
-                    sampled_instances.append(inst_list[idx])
-        
-        for inst in sampled_instances:
-            inst_id = inst["ID"] if isinstance(inst, dict) else inst
-            tags = client.get_instance_tags(inst_id)
-            img_bytes = client.get_instance_preview(inst_id)
-            img = preprocess.bytes_to_numpy_image(img_bytes)
+        for inst_id, digest in instances.items():
+            dicom = dcmread(io.BytesIO(read_validated_instance(client, inst_id, digest)))
+            tags = {element.keyword: str(element.value) for element in dicom
+                    if element.keyword and element.VR in ("PN", "SH", "LO", "DA")}
+            img = render_derived_image(dicom)
             preview_h, preview_w = img.shape[:2]
             
             pre_img = preprocess.preprocess_for_ocr(img, apply_clahe=False)
@@ -650,102 +650,127 @@ def verify_masked_resource(
                         
                 if should_mask:
                     sensitive_findings.append(
-                        f"Instance {inst_id}: Found remaining text '{text}' (conf={confidence:.2f}) in protected zones."
+                        f"Potential residual text in instance {inst_id}, "
+                        f"pixel box ({min_x:g}, {min_y:g}) to ({max_x:g}, {max_y:g}), "
+                        f"confidence {confidence:.2f}."
                     )
                     
         return len(sensitive_findings) == 0, sensitive_findings
         
-    except Exception as e:
-        logger.error(f"Post-masking validation error: {e}")
-        return False, [f"Validation system error: {str(e)}"]
+    except Exception as error:
+        logger.error("Post-masking validation failed (%s)", failure_category(error))
+        return False, ["Post-masking validation could not be completed."]
 
 def apply_pixel_masking_to_resource(
     client: OrthancClient,
     res_id: str,
     resource_type: str,
+    source_instances: Dict[str, str],
     res_dets: Dict[str, List[Dict[str, Any]]],
     profile: Dict[str, Any],
     metadata_conf: Dict[str, Any],
-    use_anonymize: bool
+    use_anonymize: bool,
+) -> Tuple[str, Dict[str, str]]:
+    """Anonymize and mask each source instance before uploading its derived copy."""
+    if not source_instances or not set(res_dets).issubset(source_instances):
+        raise ValueError("The masking selection does not match the source instances.")
+    if not use_anonymize:
+        raise ValueError("Derived output requires the DICOM anonymization route.")
+
+    study_uid = generate_uid()
+    series_uids = {series_id: generate_uid() for series_id in set(source_instances.values())}
+    output_resource_id = None
+    output_instances = {}
+    removed_tags = {tag_for_keyword(name) for name in metadata_conf.get("remove", [])}
+    removed_tags.update(tag_for_keyword(name) for name in (
+        "RequestingPhysician", "RequestingService", "OtherPatientIDs", "OtherPatientNames",
+        "OtherPatientIDsSequence", "IssuerOfPatientID", "PatientComments", "ImageComments",
+    ))
+    nested_identity_tags = {tag_for_keyword(name) for name in ("PatientID", "PatientName")}
+
+    def clean_metadata(dataset, element):
+        tag = element.tag
+        if tag in removed_tags or 0x6000 <= tag.group <= 0x601F:
+            del dataset[tag]
+        elif dataset is not dicom and tag in nested_identity_tags:
+            del dataset[tag]
+
+    try:
+        for source_id, series_id in source_instances.items():
+            payload = build_mask_payload(
+                detections_by_instance={source_id: res_dets.get(source_id, [])},
+                profile_metadata=metadata_conf,
+                default_mask_type=profile.get("mask", {}).get("default_type", "Fill"),
+                default_fill_value=profile.get("mask", {}).get("fill_value", 0),
+                keep_source=True,
+            )
+            # The instance route is already scoped to this source. Orthanc can change
+            # its identifiers before matching any optional region target filters.
+            for region in payload["MaskPixelData"]["Regions"]:
+                region.pop("TargetInstances", None)
+            payload["Transcode"] = str(ExplicitVRLittleEndian)
+            masked_bytes = client.modify_instance(source_id, payload, anonymize=True)
+            dicom = dcmread(io.BytesIO(masked_bytes))
+            dicom.remove_private_tags()
+            dicom.walk(clean_metadata)
+            dicom.StudyInstanceUID = study_uid
+            dicom.SeriesInstanceUID = series_uids[series_id]
+            dicom.SOPInstanceUID = generate_uid()
+            dicom.file_meta = FileMetaDataset()
+            dicom.file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+            dicom.file_meta.MediaStorageSOPClassUID = dicom.SOPClassUID
+            dicom.file_meta.MediaStorageSOPInstanceUID = dicom.SOPInstanceUID
+            dicom.preamble = bytes(128)
+            dicom.PatientIdentityRemoved = "YES"
+            out = io.BytesIO()
+            dcmwrite(out, dicom, enforce_file_format=True)
+            derived = out.getvalue()
+            upload = client.upload_dicom(derived)
+            instance_id = upload.get("ID")
+            if (
+                upload.get("Status") != "Success" or not instance_id
+                or instance_id in source_instances or instance_id in output_instances
+            ):
+                raise RuntimeError("Orthanc did not store a distinct derived instance.")
+            output_instances[instance_id] = hashlib.sha256(derived).hexdigest()
+            parent_key = {"study": "ParentStudy", "bulk-studies": "ParentStudy", "series": "ParentSeries",
+                          "instance": "ID"}[resource_type]
+            parent_id = upload.get(parent_key)
+            if not parent_id or parent_id == res_id or (output_resource_id and parent_id != output_resource_id):
+                raise RuntimeError("Orthanc did not confirm a consistent derived resource.")
+            output_resource_id = parent_id
+    except Exception:
+        for instance_id in output_instances:
+            try:
+                client._request("DELETE", f"/instances/{instance_id}")
+            except Exception:
+                logger.warning("Could not remove an incomplete derived instance %s", instance_id)
+        raise
+
+    return output_resource_id, output_instances
+
+
+def record_validated_output(
+    client, job_id, res_id, output_resource_id, instances, profile, actor,
 ) -> str:
-    """
-    Applies de-identification (metadata anonymization) and pixel masking to a study or series.
-    Resolves the multi-instance masking bug in Pixels Masker by:
-    1. Anonymizing metadata at the study/series level with empty regions.
-    2. Resolving new anonymized instances.
-    3. Mapping them to original instances via AnonymizedFrom/ModifiedFrom.
-    4. Applying pixel-masking on each new instance individually.
-    5. Uploading the final masked instances and deleting the intermediate unmasked ones.
-    """
-    logger.info(f"Applying de-identification to {resource_type} {res_id} (anonymize={use_anonymize})")
-    
-    # 1. Anonymize metadata with empty regions first
-    metadata_only_payload = {
-        "Force": True,
-        "KeepSource": True,
-        "Replace": metadata_conf.get("replace", {}),
-        "Remove": metadata_conf.get("remove", []),
-        "MaskPixelData": {
-            "Regions": []
-        }
-    }
-    
-    if resource_type in ("study", "bulk-studies"):
-        result = client.modify_study(res_id, metadata_only_payload, anonymize=use_anonymize)
-        new_id = resolve_new_id(client, result, "Study", original_id=res_id)
-    elif resource_type == "series":
-        result = client.modify_series(res_id, metadata_only_payload, anonymize=use_anonymize)
-        new_id = resolve_new_id(client, result, "Series", original_id=res_id)
-    else:
-        raise ValueError(f"Unsupported multi-instance resource type: {resource_type}")
-        
-    if not new_id:
-        raise RuntimeError(f"Failed to resolve new ID for modified {resource_type} {res_id}")
-        
-    logger.info(f"Metadata-anonymized {resource_type} {res_id} to new ID {new_id}. Applying pixel masking to instances...")
-    
-    # 2. Query all instances in the newly created anonymized study/series
-    new_instances = resolve_instances_for_resource(client, new_id)
-    
-    # 3. Map new instances to original instances and apply pixel masks
-    for new_inst in new_instances:
-        new_inst_id = new_inst["ID"] if isinstance(new_inst, dict) else new_inst
-        try:
-            inst_details = client.get_instance(new_inst_id)
-            orig_inst_id = inst_details.get("AnonymizedFrom") or inst_details.get("ModifiedFrom")
-            
-            if orig_inst_id and orig_inst_id in res_dets and res_dets[orig_inst_id]:
-                logger.info(f"Mapping new instance {new_inst_id} to original {orig_inst_id} (found {len(res_dets[orig_inst_id])} regions)")
-                
-                # Build instance-level masking payload (no metadata changes, keep_source=False)
-                inst_dets = {new_inst_id: res_dets[orig_inst_id]}
-                inst_payload = build_mask_payload(
-                    detections_by_instance=inst_dets,
-                    profile_metadata={},
-                    default_mask_type=profile.get("mask", {}).get("default_type", "Fill"),
-                    default_fill_value=profile.get("mask", {}).get("fill_value", 0),
-                    keep_source=False
-                )
-                
-                # Apply pixel mask individually on-the-fly
-                dicom_bytes = client.modify_instance(new_inst_id, inst_payload, anonymize=False)
-                
-                # Upload the final masked instance bytes
-                upload_res = client.upload_dicom(dicom_bytes)
-                final_inst_id = upload_res.get("ID")
-                
-                logger.info(f"Uploaded masked instance {final_inst_id} to replace {new_inst_id}")
-                
-                # Delete the intermediate unmasked anonymized instance from Orthanc
-                client._request("DELETE", f"/instances/{new_inst_id}")
-                logger.info(f"Deleted intermediate unmasked instance {new_inst_id}")
-            else:
-                logger.debug(f"New instance {new_inst_id} mapped to original {orig_inst_id} requires no pixel masking.")
-        except Exception as e:
-            logger.error(f"Error applying pixel masking to new instance {new_inst_id}: {e}")
-            raise e
-            
-    return new_id
+    if not profile.get("post_validation", {}).get("rerun_ocr", True):
+        db.insert_output(job_id, res_id, output_resource_id=output_resource_id, status="validation_failed",
+                         error_message="Output validation is disabled for this profile.")
+        return "validation_failed"
+
+    clean, issues = verify_masked_resource(client, instances, profile)
+    if not clean:
+        strict = profile.get("post_validation", {}).get("fail_if_text_remains_in_protected_zones", True)
+        status = "validation_failed" if strict else "validation_warning"
+        db.insert_output(job_id, res_id, output_resource_id=output_resource_id, status=status,
+                         error_message="Derived output did not pass validation.")
+        for issue in issues:
+            db.log_audit_event(job_id, status, actor, output_resource_id, {"detail": issue})
+        return status
+
+    db.insert_output(job_id, res_id, output_resource_id=output_resource_id,
+                     status="success", validated_instances=instances)
+    return "success"
 
 
 @contextmanager
@@ -757,21 +782,10 @@ def atomic_export_path(destination: Path):
         temporary.replace(destination)
 
 
-def generate_dicom_zip(job_id: str, success_outputs: List[str]):
-    """
-    Pre-generates the DICOM ZIP archive using Orthanc's tools/create-archive and saves it to disk.
-    """
-    logger.info(f"Pre-generating DICOM ZIP for job {job_id}...")
-    try:
-        client = OrthancClient()
-        zip_bytes = client.create_archive(success_outputs)
-        EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
-        dest_path = EXPORTS_DIR / f"{job_id}_dicom.zip"
-        with atomic_export_path(dest_path) as temporary, open(temporary, "wb") as f:
-            f.write(zip_bytes)
-        logger.info(f"Successfully saved DICOM ZIP for job {job_id} to {dest_path}")
-    except Exception as e:
-        logger.error(f"Failed to pre-generate DICOM ZIP for job {job_id}: {e}")
+def validated_export_path(directory: Path, job_id: str, archive_format: str, instances: Dict[str, str]) -> Path:
+    # Legacy ZIPs predate validation. Include the exact approved bytes in the cache key.
+    instance_key = hashlib.sha256(json.dumps(instances, sort_keys=True).encode("utf-8")).hexdigest()
+    return directory / f"{job_id}_validated_{instance_key}_{archive_format}.zip"
 
 
 def clean_filename(name: str) -> str:
@@ -782,95 +796,50 @@ def clean_filename(name: str) -> str:
     return cleaned.strip()
 
 
-def generate_jpeg_zip(job_id: str, success_outputs: List[str]):
-    """
-    Pre-generates the JPEG ZIP archive by converting masked instances to JPEGs and saves it to disk.
-    """
-    logger.info(f"Pre-generating JPEG ZIP for job {job_id}...")
-    import zipfile
-    import cv2
-    import numpy as np
-    
-    try:
-        client = OrthancClient()
-        all_instances = []
-        
-        for res_id in success_outputs:
-            try:
-                instances = client.get_study_instances(res_id)
-                for inst in instances:
-                    all_instances.append(inst["ID"])
-            except Exception:
-                try:
-                    instances = client.get_series_instances(res_id)
-                    for inst in instances:
-                        all_instances.append(inst["ID"])
-                except Exception:
-                    all_instances.append(res_id)
-                    
-        if not all_instances:
-            logger.warning(f"No DICOM instances resolved from job outputs for JPEG ZIP generation in job {job_id}")
-            return
-            
-        EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
-        dest_path = EXPORTS_DIR / f"{job_id}_jpeg.zip"
-        with (
-            atomic_export_path(dest_path) as temporary,
-            zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as zip_file,
-        ):
-            for inst_id in all_instances:
-                try:
-                    preview_bytes = client.get_instance_preview(inst_id)
-                    tags = {}
-                    try:
-                        tags = client.get_instance_tags(inst_id)
-                    except Exception:
-                        pass
-                        
-                    pat_id = clean_filename(tags.get("PatientID", "UNKNOWN_PATIENT"))
-                    pat_name = clean_filename(tags.get("PatientName", "UNKNOWN_NAME"))
-                    study_date = clean_filename(tags.get("StudyDate", "00000000"))
-                    study_desc = clean_filename(tags.get("StudyDescription", "UNKNOWN_STUDY"))
-                    series_num = clean_filename(tags.get("SeriesNumber", "0"))
-                    modality = clean_filename(tags.get("Modality", "UNKNOWN_MODALITY"))
-                    inst_num = clean_filename(tags.get("InstanceNumber", f"inst_{inst_id[:8]}"))
-                    
-                    img = cv2.imdecode(np.frombuffer(preview_bytes, np.uint8), cv2.IMREAD_UNCHANGED)
-                    if img is not None:
-                        _, jpeg_bytes = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
-                        jpeg_data = jpeg_bytes.tobytes()
-                    else:
-                        jpeg_data = preview_bytes
-                        
-                    folder_path = f"{pat_id}_{pat_name}/{study_date}_{study_desc}/{series_num}_{modality}"
-                    file_path = f"{folder_path}/{inst_num}.jpg"
-                    
-                    zip_file.writestr(file_path, jpeg_data)
-                except Exception as e:
-                    logger.error(f"Failed to convert instance {inst_id} to JPEG during pre-generation: {e}")
-                    
-        logger.info(f"Successfully saved JPEG ZIP for job {job_id} to {dest_path}")
-    except Exception as e:
-        logger.error(f"Failed to pre-generate JPEG ZIP for job {job_id}: {e}")
+def write_validated_archive(client, instances, archive_format, destination):
+    """Build a ZIP using only bytes that match the DICOM validated for the job."""
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
+        names = set()
+        for instance_id, digest in instances.items():
+            raw = read_validated_instance(client, instance_id, digest)
+            if archive_format == "dicom":
+                archive.writestr(f"{instance_id}.dcm", raw)
+                continue
+
+            dicom = dcmread(io.BytesIO(raw))
+            pat_id = clean_filename(dicom.get("PatientID", "UNKNOWN_PATIENT"))
+            pat_name = clean_filename(dicom.get("PatientName", "UNKNOWN_NAME"))
+            study_date = clean_filename(dicom.get("StudyDate", "00000000"))
+            study_desc = clean_filename(dicom.get("StudyDescription", "UNKNOWN_STUDY"))
+            series_num = clean_filename(dicom.get("SeriesNumber", "0"))
+            modality = clean_filename(dicom.get("Modality", "UNKNOWN_MODALITY"))
+            inst_num = clean_filename(dicom.get("InstanceNumber", f"inst_{instance_id}"))
+
+            encoded, jpeg = cv2.imencode(".jpg", render_derived_image(dicom), [cv2.IMWRITE_JPEG_QUALITY, 95])
+            if not encoded:
+                raise ValueError("Could not encode a JPEG for a validated DICOM instance.")
+
+            folder = f"{pat_id}_{pat_name}/{study_date}_{study_desc}/{series_num}_{modality}"
+            name = f"{folder}/{inst_num}.jpg"
+            if name in names:
+                name = f"{folder}/{inst_num}_{instance_id}.jpg"
+            names.add(name)
+            archive.writestr(name, jpeg.tobytes())
 
 
 def pre_generate_exports(job_id: str):
-    """
-    Fetches the successful outputs of a job and triggers DICOM and JPEG ZIP pre-generations.
-    """
-    logger.info(f"Running pre_generate_exports for job {job_id}")
-    outputs = db.get_job_outputs(job_id)
-    success_outputs = [
-        out["output_resource_id"] if out.get("output_resource_id") else out["source_resource_id"]
-        for out in outputs
-        if out["status"] in ("success", "validation_warning")
-    ]
-    if not success_outputs:
-        logger.warning(f"No successful outputs found for job {job_id}, skipping export pre-generation.")
+    instances = db.get_validated_output_instances(job_id)
+    if not instances:
         return
-        
-    generate_dicom_zip(job_id, success_outputs)
-    generate_jpeg_zip(job_id, success_outputs)
+
+    for archive_format in ("dicom", "jpeg"):
+        try:
+            EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
+            destination = validated_export_path(EXPORTS_DIR, job_id, archive_format, instances)
+            with atomic_export_path(destination) as temporary:
+                write_validated_archive(OrthancClient(), instances, archive_format, temporary)
+        except Exception as error:
+            logger.error("Could not pre-generate %s ZIP for job %s (%s)", archive_format, job_id, type(error).__name__)
 
 
 def cleanup_duplicate_jobs(current_job_id: str):
@@ -900,21 +869,25 @@ def cleanup_duplicate_jobs(current_job_id: str):
             logger.info(f"Duplicate job identified: {job_id}. Purging old job to keep database and disk clean.")
             
             # 1. Delete export ZIPs from exports directory
-            for suffix in ("_dicom.zip", "_jpeg.zip"):
-                file_path = EXPORTS_DIR / f"{job_id}{suffix}"
-                if file_path.exists():
+            for archive_format in ("dicom", "jpeg"):
+                legacy_archive = EXPORTS_DIR / f"{job_id}_{archive_format}.zip"
+                validated_archives = EXPORTS_DIR.glob(f"{job_id}_validated_*_{archive_format}.zip")
+                for file_path in (legacy_archive, *validated_archives):
                     try:
-                        file_path.unlink()
-                        logger.info(f"Deleted duplicate job export file: {file_path}")
-                    except Exception as e:
-                        logger.error(f"Failed to delete duplicate job export file {file_path}: {e}")
+                        file_path.unlink(missing_ok=True)
+                    except OSError as error:
+                        logger.error("Failed to delete an export for job %s (%s)", job_id, failure_category(error))
                         
             # 2. Delete database records in sqlite
             try:
                 db.delete_job_records(job_id)
                 logger.info(f"Deleted database records for duplicate job {job_id}")
-            except Exception as e:
-                logger.error(f"Failed to delete database records for duplicate job {job_id}: {e}")
+            except Exception as error:
+                logger.error("Failed to delete duplicate job %s (%s)", job_id, failure_category(error))
+
+
+class UnsupportedImageError(ValueError):
+    """The DICOM object cannot enter the single-frame masking pipeline."""
 
 
 def get_single_frame_tags(client: OrthancClient, instance_id: str) -> Dict[str, Any]:
@@ -922,11 +895,11 @@ def get_single_frame_tags(client: OrthancClient, instance_id: str) -> Dict[str, 
     try:
         frames = int(tags.get("NumberOfFrames", 1))
     except (TypeError, ValueError):
-        raise ValueError("The DICOM frame count is invalid.") from None
+        raise UnsupportedImageError("The DICOM frame count is invalid.") from None
     if frames < 1:
-        raise ValueError("The DICOM frame count is invalid.")
+        raise UnsupportedImageError("The DICOM frame count is invalid.")
     if frames > 1:
-        raise ValueError(
+        raise UnsupportedImageError(
             "Masking and export require single-frame DICOM. "
             "The selection contains a multi-frame image."
         )
@@ -935,7 +908,7 @@ def get_single_frame_tags(client: OrthancClient, instance_id: str) -> Dict[str, 
     except (KeyError, TypeError, ValueError):
         has_pixel_matrix = False
     if not has_pixel_matrix:
-        raise ValueError(
+        raise UnsupportedImageError(
             "Masking and export require image pixels. "
             "The selection contains a non-image DICOM object or invalid image dimensions."
         )
@@ -987,9 +960,9 @@ def process_job(job_id: str):
                         "study_id": series_details["ParentStudy"],
                         "series_id": inst_details["ParentSeries"]
                     })
-            except Exception as e:
-                logger.error(f"Failed to traverse resource {res_id}: {e}")
-                db.insert_output(job_id, res_id, status="failed", error_message=f"Traversal error: {str(e)}")
+            except Exception as error:
+                logger.error("Failed to resolve instances for job %s (%s)", job_id, failure_category(error))
+                db.insert_output(job_id, res_id, status="failed", error_message="Could not resolve source instances.")
                 
         total_instances = len(all_instances)
         db.start_job_record(job_id, total_instances)
@@ -1028,7 +1001,7 @@ def process_job(job_id: str):
                     try:
                         inst_detections = detect_ocr_mask_regions(client, inst_id, tags, profile)
                     except Exception as ocr_err:
-                        logger.error("OCR failed for %s, falling back to fixed zones: %s", inst_id, ocr_err)
+                        logger.error("OCR failed for %s, using fixed zones (%s)", inst_id, failure_category(ocr_err))
 
                 if inst_detections is None:
                     inst_detections = get_fixed_zone_regions(width, height, profile)
@@ -1037,7 +1010,7 @@ def process_job(job_id: str):
                             image = preprocess.bytes_to_numpy_image(client.get_instance_preview(inst_id))
                             inst_detections = protect_medical_viewport(inst_detections, image, width, height, ocr_cfg)
                         except Exception as roi_err:
-                            logger.error("Viewport protection failed for %s: %s", inst_id, roi_err)
+                            logger.error("Viewport protection failed for %s (%s)", inst_id, failure_category(roi_err))
 
                 # Save detections to db
                 for det in inst_detections:
@@ -1051,7 +1024,7 @@ def process_job(job_id: str):
                         origin_y=det["origin_y"],
                         end_x=det["end_x"],
                         end_y=det["end_y"],
-                        detected_text=det.get("text"),
+                        detected_text=None,
                         confidence=det.get("confidence", 1.0),
                         reason=det["reason"],
                         approved=approved_status,
@@ -1079,8 +1052,8 @@ def process_job(job_id: str):
                     
                 processed_instances_count += 1
                 
-            except Exception as e:
-                logger.error(f"Failed to process instance {inst_id} for detections: {e}")
+            except Exception as error:
+                logger.error("Could not process mask regions for %s (%s)", inst_id, failure_category(error))
                 failed_instances_count += 1
                 
             db.update_job_progress(
@@ -1102,110 +1075,70 @@ def process_job(job_id: str):
             use_anonymize = metadata_conf.get("use_anonymize_route", True)
             
             for res_id in resource_ids:
+                group_key = "study_id" if resource_type in ("study", "bulk-studies") else "series_id"
+                source_instances = {
+                    inst["id"]: inst["series_id"] for inst in all_instances
+                    if inst["id"] == res_id
+                } if resource_type == "instance" else {
+                    inst["id"]: inst["series_id"] for inst in all_instances if inst[group_key] == res_id
+                }
+                if not source_instances:
+                    continue
                 try:
-                    res_instances = []
-                    if resource_type in ("study", "bulk-studies"):
-                        res_instances = [inst["id"] for inst in all_instances if inst["study_id"] == res_id]
-                    elif resource_type == "series":
-                        res_instances = [inst["id"] for inst in all_instances if inst["series_id"] == res_id]
-                    elif resource_type == "instance":
-                        res_instances = [res_id]
-                        
-                    res_dets = {inst: detections_by_instance.get(inst, []) for inst in res_instances if inst in detections_by_instance}
-                    
-                    if not res_dets:
-                        logger.warning(f"No detections to apply for resource {res_id}")
-                        db.insert_output(job_id, res_id, status="success", error_message="No masking regions needed.")
-                        continue
-                        
-                    payload = build_mask_payload(
-                        detections_by_instance=res_dets,
-                        profile_metadata=metadata_conf,
-                        default_mask_type=profile.get("mask", {}).get("default_type", "Fill"),
-                        default_fill_value=profile.get("mask", {}).get("fill_value", 0),
-                        keep_source=True
+                    res_dets = {
+                        inst_id: detections_by_instance[inst_id] for inst_id in source_instances
+                        if inst_id in detections_by_instance
+                    }
+                    if set(res_dets) != set(source_instances):
+                        raise RuntimeError("Not all source instances were processed for masking.")
+                    output_id, instances = apply_pixel_masking_to_resource(
+                        client=client, res_id=res_id, resource_type=resource_type,
+                        source_instances=source_instances, res_dets=res_dets, profile=profile,
+                        metadata_conf=metadata_conf, use_anonymize=use_anonymize,
                     )
-                    
-                    new_id = None
-                    if resource_type in ("study", "bulk-studies"):
-                        new_id = apply_pixel_masking_to_resource(
-                            client=client,
-                            res_id=res_id,
-                            resource_type=resource_type,
-                            res_dets=res_dets,
-                            profile=profile,
-                            metadata_conf=metadata_conf,
-                            use_anonymize=use_anonymize
-                        )
-                    elif resource_type == "series":
-                        new_id = apply_pixel_masking_to_resource(
-                            client=client,
-                            res_id=res_id,
-                            resource_type=resource_type,
-                            res_dets=res_dets,
-                            profile=profile,
-                            metadata_conf=metadata_conf,
-                            use_anonymize=use_anonymize
-                        )
-                    elif resource_type == "instance":
-                        dicom_bytes = client.modify_instance(res_id, payload, anonymize=use_anonymize)
-                        upload_res = client.upload_dicom(dicom_bytes)
-                        new_id = upload_res.get("ID")
-                        
-                    # Post-masking validation
-                    post_val = profile.get("post_validation", {})
-                    if post_val.get("rerun_ocr", False) and new_id:
-                        logger.info(f"Running post-masking validation on new resource {new_id}...")
-                        is_clean, issues = verify_masked_resource(client, new_id, resource_type, profile)
-                        if not is_clean:
-                            logger.warning(f"Post-masking validation failed for resource {res_id}: {issues}")
-                            fail_on_validation = post_val.get("fail_if_text_remains_in_protected_zones", True)
-                            if fail_on_validation:
-                                db.insert_output(job_id, res_id, output_resource_id=new_id, status="validation_failed", error_message="; ".join(issues))
-                                for issue in issues:
-                                    db.log_audit_event(job_id, "validation_failed", "system", new_id, {"detail": issue})
-                                review_required_count += 1
-                            else:
-                                db.insert_output(job_id, res_id, output_resource_id=new_id, status="success", error_message="Validation warning: " + "; ".join(issues))
-                                for issue in issues:
-                                    db.log_audit_event(job_id, "validation_warning", "system", new_id, {"detail": issue})
-                        else:
-                            logger.info(f"Post-masking validation passed for resource {new_id}")
-                            db.insert_output(job_id, res_id, output_resource_id=new_id, status="success")
-                    else:
-                        db.insert_output(job_id, res_id, output_resource_id=new_id, status="success")
-                        
-                except Exception as e:
-                    logger.error(f"Failed to apply modification for resource {res_id}: {e}")
-                    db.insert_output(job_id, res_id, status="failed", error_message=str(e))
-                    failed_instances_count += len(res_instances)
+                    outcome = record_validated_output(
+                        client, job_id, res_id, output_id, instances, profile, "system",
+                    )
+                    if outcome == "validation_failed" and profile.get("post_validation", {}).get("rerun_ocr", True):
+                        review_required_count += 1
+                except Exception as error:
+                    logger.error("Failed to apply masking for job %s (%s)", job_id, failure_category(error))
+                    db.insert_output(job_id, res_id, status="failed", error_message="Could not derive masked output.")
+                    failed_instances_count += len(source_instances)
                     db.update_job_progress(
                         job_id,
                         processed_instances=processed_instances_count,
                         masked_regions=masked_regions_count,
                         failed_instances=failed_instances_count,
-                        review_required=review_required_count
+                        review_required=review_required_count,
                     )
 
         if review_required_count > 0:
             db.complete_job_record(job_id, status="review_required")
+        elif job["mode"] == "auto" and not job.get("dryRun", False) and not any(
+            output["status"] == "success" and output["error_message"] is None
+            for output in db.get_job_outputs(job_id)
+        ):
+            db.complete_job_record(job_id, status="failed", error_message="No derived output passed validation.")
         else:
             db.complete_job_record(job_id, status="completed")
             # Pre-generate exports and purge duplicates on success!
             try:
                 pre_generate_exports(job_id)
-            except Exception as e:
-                logger.error(f"Failed to pre-generate exports for completed job {job_id}: {e}")
+            except Exception as error:
+                logger.error("Failed to generate exports for job %s (%s)", job_id, failure_category(error))
             try:
                 cleanup_duplicate_jobs(job_id)
-            except Exception as e:
-                logger.error(f"Failed to clean up duplicate jobs for completed job {job_id}: {e}")
+            except Exception as error:
+                logger.error("Failed to clean up duplicate jobs for %s (%s)", job_id, failure_category(error))
 
         logger.info(f"Finished job processing for job_id: {job_id}")
         
-    except Exception as e:
-        logger.exception(f"Unexpected error processing job {job_id}: {e}")
-        db.complete_job_record(job_id, status="failed", error_message=str(e))
+    except UnsupportedImageError as error:
+        db.complete_job_record(job_id, status="failed", error_message=str(error))
+    except Exception as error:
+        logger.error("Failed to process masking job %s (%s)", job_id, failure_category(error))
+        db.complete_job_record(job_id, status="failed", error_message="Could not process the masking job.")
 
 
 def apply_approved_detections(job_id: str):
@@ -1233,7 +1166,10 @@ def apply_approved_detections(job_id: str):
                 instances = [{"ID": res_id}]
             else:
                 continue
-            all_instances.extend({"id": inst["ID"], "res_id": res_id} for inst in instances)
+            all_instances.extend(
+                {"id": inst["ID"], "res_id": res_id, "series_id": inst.get("ParentSeries", res_id)}
+                for inst in instances
+            )
 
         # Previously saved reviews must also pass validation, even if all regions were declined.
         for instance in all_instances:
@@ -1243,11 +1179,6 @@ def apply_approved_detections(job_id: str):
         detections = db.get_job_detections(job_id)
         approved_dets = [d for d in detections if d["approved"] == 1]
         
-        if not approved_dets:
-            logger.info("No approved detections to apply.")
-            db.complete_job_record(job_id, status="completed", error_message="No approved regions.")
-            return
-            
         detections_by_instance = {}
         detection_ids_by_instance = {}
         for d in approved_dets:
@@ -1270,90 +1201,59 @@ def apply_approved_detections(job_id: str):
         metadata_conf = profile.get("metadata", {})
         use_anonymize = metadata_conf.get("use_anonymize_route", True)
 
-        review_required_count = 0
+        succeeded = False
+        blocked = False
         for res_id in resource_ids:
-            try:
-                res_instances = [inst["id"] for inst in all_instances if inst["res_id"] == res_id]
-                res_dets = {inst: detections_by_instance.get(inst, []) for inst in res_instances if inst in detections_by_instance}
-                res_detection_ids = [
-                    det_id
-                    for inst in res_instances
-                    for det_id in detection_ids_by_instance.get(inst, [])
-                ]
-                
-                if not res_dets:
-                    db.insert_output(job_id, res_id, status="success", error_message="No approved regions to mask.")
-                    continue
-                    
-                payload = build_mask_payload(
-                    detections_by_instance=res_dets,
-                    profile_metadata=metadata_conf,
-                    default_mask_type=profile.get("mask", {}).get("default_type", "Fill"),
-                    default_fill_value=profile.get("mask", {}).get("fill_value", 0),
-                    keep_source=True
-                )
-                
-                new_id = None
-                if resource_type in ("study", "bulk-studies"):
-                    new_id = apply_pixel_masking_to_resource(
-                        client=client,
-                        res_id=res_id,
-                        resource_type=resource_type,
-                        res_dets=res_dets,
-                        profile=profile,
-                        metadata_conf=metadata_conf,
-                        use_anonymize=use_anonymize
-                    )
-                elif resource_type == "series":
-                    new_id = apply_pixel_masking_to_resource(
-                        client=client,
-                        res_id=res_id,
-                        resource_type=resource_type,
-                        res_dets=res_dets,
-                        profile=profile,
-                        metadata_conf=metadata_conf,
-                        use_anonymize=use_anonymize
-                    )
-                elif resource_type == "instance":
-                    dicom_bytes = client.modify_instance(res_id, payload, anonymize=use_anonymize)
-                    upload_res = client.upload_dicom(dicom_bytes)
-                    new_id = upload_res.get("ID")
-                    
-                # Post-masking validation on manually approved output
-                post_val = profile.get("post_validation", {})
-                if post_val.get("rerun_ocr", False) and new_id:
-                    logger.info(f"Running post-masking validation on new resource {new_id}...")
-                    is_clean, issues = verify_masked_resource(client, new_id, resource_type, profile)
-                    if not is_clean:
-                        logger.warning(f"Post-masking validation failed for resource {res_id}: {issues}")
-                        db.insert_output(job_id, res_id, output_resource_id=new_id, status="validation_warning", error_message="Validation warning: " + "; ".join(issues))
-                        for issue in issues:
-                            db.log_audit_event(job_id, "validation_failed", "operator", new_id, {"detail": issue})
-                    else:
-                        logger.info(f"Post-masking validation passed for resource {new_id}")
-                        db.insert_output(job_id, res_id, output_resource_id=new_id, status="success")
-                else:
-                    db.insert_output(job_id, res_id, output_resource_id=new_id, status="success")
-                db.mark_detections_applied(job_id, res_detection_ids)
-                    
-            except Exception as e:
-                logger.error(f"Failed to apply approved modification for resource {res_id}: {e}")
-                db.insert_output(job_id, res_id, status="failed", error_message=str(e))
+            source_instances = {
+                inst["id"]: inst["series_id"] for inst in all_instances if inst["res_id"] == res_id
+            }
+            res_dets = {
+                inst_id: detections_by_instance[inst_id] for inst_id in source_instances
+                if inst_id in detections_by_instance
+            }
+            if not res_dets:
+                db.insert_output(job_id, res_id, status="skipped", error_message="No approved regions to mask.")
+                continue
 
-        if review_required_count > 0:
-            db.complete_job_record(job_id, status="review_required")
+            try:
+                output_id, instances = apply_pixel_masking_to_resource(
+                    client=client, res_id=res_id, resource_type=resource_type,
+                    source_instances=source_instances, res_dets=res_dets, profile=profile,
+                    metadata_conf=metadata_conf, use_anonymize=use_anonymize,
+                )
+                outcome = record_validated_output(
+                    client, job_id, res_id, output_id, instances, profile, "operator",
+                )
+                blocked |= outcome != "success"
+                if outcome == "success":
+                    succeeded = True
+                    db.mark_detections_applied(job_id, [
+                        det_id for inst_id in res_dets for det_id in detection_ids_by_instance[inst_id]
+                    ])
+            except Exception as error:
+                logger.error("Failed to apply approved masks for job %s (%s)", job_id, failure_category(error))
+                db.insert_output(job_id, res_id, status="failed", error_message="Could not derive masked output.")
+                blocked = True
+
+        if not succeeded:
+            if blocked:
+                db.complete_job_record(job_id, status="failed", error_message="No derived output passed validation.")
+            else:
+                db.complete_job_record(job_id, status="completed", error_message="No approved regions.")
         else:
             db.complete_job_record(job_id, status="completed")
             # Pre-generate exports and purge duplicates on success!
             try:
                 pre_generate_exports(job_id)
-            except Exception as e:
-                logger.error(f"Failed to pre-generate exports for approved job {job_id}: {e}")
+            except Exception as error:
+                logger.error("Failed to generate exports for approved job %s (%s)", job_id, failure_category(error))
             try:
                 cleanup_duplicate_jobs(job_id)
-            except Exception as e:
-                logger.error(f"Failed to clean up duplicate jobs for approved job {job_id}: {e}")
+            except Exception as error:
+                logger.error("Failed to clean up jobs duplicating %s (%s)", job_id, failure_category(error))
             
-    except Exception as e:
-        logger.exception(f"Error applying approved detections for job {job_id}: {e}")
-        db.complete_job_record(job_id, status="failed", error_message=str(e))
+    except UnsupportedImageError as error:
+        db.complete_job_record(job_id, status="failed", error_message=str(error))
+    except Exception as error:
+        logger.error("Failed to apply approved masks for job %s (%s)", job_id, failure_category(error))
+        db.complete_job_record(job_id, status="failed", error_message="Could not apply approved masks for the job.")

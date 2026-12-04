@@ -157,7 +157,7 @@ def run_cases(api, client):
         job = wait_for_job(api, job_url)
         review = require_ok(api.get(f"{job_url}/review")).json()
         assert review and all(row["frameIndex"] == 0 for row in review), job
-        assert any(row["detectedText"] for row in review), "Expected real OCR text"
+        assert all(row["detectedText"] is None for row in review), "OCR text should stay transient"
         if mode == "review":
             assert job["status"] == "review_required"
             require_ok(api.post(f"{job_url}/approve", json={
@@ -246,6 +246,7 @@ def main():
     environment = {
         "ORTHANC_URL": f"http://127.0.0.1:{port}", "ORTHANC_USER": "", "ORTHANC_PASSWORD": "",
         "OCR_ENGINE": "easyocr", "CUDA_VISIBLE_DEVICES": "-1", "PACS_COMPUTE_MODE": "cpu",
+        "PACS_SHARED_MODE": "false",
         "VIEWPORT_SEGMENTATION_ENGINE": "classic", "LOG_LEVEL": os.getenv("LOG_LEVEL", "WARNING"),
     }
     with TemporaryDirectory(prefix="pacs-perde-orthanc-test-") as directory, patch.dict(os.environ, environment):
@@ -277,7 +278,7 @@ def main():
                 patch.object(backend, "EXPORTS_DIR", root / "exports"),
                 patch.object(jobs, "EXPORTS_DIR", root / "exports"),
                 patch.object(db, "DATABASE_PATH", root / "app.db"),
-                TestClient(backend.app) as api,
+                TestClient(backend.app, base_url="http://127.0.0.1") as api,
             ):
                 ocr = reader.get_reader(["en", "tr"], gpu=True)
                 assert ocr.device == "cpu", ocr.device

@@ -23,7 +23,7 @@ def get_easyocr_reader(languages: List[str], gpu: bool = False) -> easyocr.Reade
         torch.set_num_threads(1)
         logger.info("Set PyTorch num_threads to 1 to prevent 100% CPU hogging.")
     except Exception as torch_err:
-        logger.warning(f"Could not set PyTorch num_threads: {torch_err}")
+        logger.warning("Could not set PyTorch num_threads (%s)", type(torch_err).__name__)
     
     return easyocr.Reader(
         languages,
@@ -50,8 +50,8 @@ def get_reader(languages: List[str], gpu: bool = False) -> Any:
                     from rapidocr_onnxruntime import RapidOCR
                     _readers[lang_key] = RapidOCR(det_use_cuda=gpu, cls_use_cuda=gpu, rec_use_cuda=gpu)
                     logger.info("PaddleOCR (RapidOCR) Reader initialized and cached.")
-                except Exception as e:
-                    logger.error(f"Failed to initialize RapidOCR: {e}. Falling back to EasyOCR.")
+                except Exception as error:
+                    logger.error("Could not initialize RapidOCR, using EasyOCR (%s)", type(error).__name__)
                     _readers[lang_key] = get_easyocr_reader(languages, gpu)
             else:
                 _readers[lang_key] = get_easyocr_reader(languages, gpu)
@@ -78,7 +78,7 @@ def detect_text_adaptive(
             try:
                 return detect_text(image, get_reader(languages, gpu=True), ocr_config, batch_size=plan.batch_size)
             except (RuntimeError, ValueError, OSError, MemoryError) as error:
-                logger.warning("GPU OCR failed, retrying this image on CPU: %s", error)
+                logger.warning("GPU OCR failed, retrying this image on CPU (%s)", type(error).__name__)
         release_gpu_readers()
         return detect_text(image, get_reader(languages, gpu=False), ocr_config)
 

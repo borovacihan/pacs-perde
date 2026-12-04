@@ -116,7 +116,7 @@ def should_mask_text(
     min_confidence = ocr_conf.get("confidence_threshold", 0.45)
     
     if confidence < min_confidence:
-        logger.debug(f"Skipping text '{text}' due to low confidence: {confidence} < {min_confidence}")
+        logger.debug("Skipping OCR detection due to low confidence: %.3f < %.3f", confidence, min_confidence)
         return False, None
         
     normalized_ocr = normalize_text(text)

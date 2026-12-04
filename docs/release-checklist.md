@@ -43,7 +43,7 @@ Maintained by Cihan Borova at [BRVsoftware](https://brvsoftware.com).
 - [x] Create the public GitHub repository and verify the public source inventory.
 - [x] Verify that the README shows three English screenshots from a synthetic demo and lists the three supported languages separately.
 - [x] Prepare bundled-component notices for the installer and optional CUDA download.
-- [ ] Establish the project's release license.
+- [x] Establish the project's [MIT license](../LICENSE) and include it in the Windows and Docker packages.
 - [x] Publish the setup executable as a single download with installation instructions. [Windows v1.0.1 release](https://github.com/borovacihan/pacs-perde/releases/tag/v1.0.1)
 
 ## v1.0.2 verification
@@ -53,3 +53,19 @@ Maintained by Cihan Borova at [BRVsoftware](https://brvsoftware.com).
 - **Windows Setup.** The hosted build smoke-tested the frozen CPU and CUDA bundles with a mixed image and non-image study and a separate valid OCR review. The compiled installer passed clean Windows service startup, dashboard and translation loading, and default Orthanc and compute config checks. The setup SHA-256 is `68e47614489f3b5c265b5e33b71fbc8e394b1f8d3d19cb5c98cf0256ba414ed8`. [Windows build and installation log](https://github.com/borovacihan/pacs-perde/actions/runs/47325408883/job/145019817933)
 
 The Windows build used commit `527194cba4cb096c62cd69e95662ccb6b14538ca`. The later Docker correction changed only the Compose file and the separate receiver module, which the Windows bundle does not import. The correction and this verification record accompany the release source.
+
+## Windows release checks from v1.0.3
+
+The hosted installer workflow installs the new setup on a clean machine and upgrades a separate v1.0.2 installation with a synthetic job and changed settings. Its logs identify the exact Windows Server image. Record Windows 10 and Windows 11 client results separately when they are available. The hardware smoke test requires the frozen CUDA bundle, a CUDA PyTorch test environment, and an idle 6–8 GiB NVIDIA test adapter.
+
+```powershell
+python scripts/smoke_windows_bundle.py --target cuda --physical-gpu
+```
+
+The Windows release page provides the SHA-256 of Setup. Verify the downloaded file with `Get-FileHash .\pacs-perde-setup.exe -Algorithm SHA256`. v1.0.3 uses SHA-256 for download verification. A signed release requires a trusted publisher certificate with access to its private key. On an authorized Windows build machine, sign the finished installer before calculating its release hash.
+
+```powershell
+./scripts/sign_windows_setup.ps1 -Setup dist/windows/installer/pacs-perde-setup.exe -Thumbprint <certificate-thumbprint>
+```
+
+With a pre-provisioned signer, the workflow accepts `PACS_WINDOWS_SIGNING_THUMBPRINT`. Set `PACS_WINDOWS_REQUIRE_SIGNING=true` to stop publishing when the trusted signature is missing. The signing script also verifies the RFC 3161 timestamp. [Microsoft SignTool documentation](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)

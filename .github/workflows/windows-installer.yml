@@ -6,7 +6,7 @@ on:
       release-version:
         description: Version shared by the installer and CUDA assets (without the v prefix)
         required: true
-        default: "1.0.2"
+        default: "1.0.3"
         type: string
       draft-release-id:
         description: Existing GitHub release draft ID to attach verified assets to
@@ -72,6 +72,21 @@ jobs:
       - run: uv pip install --torch-backend cpu -r requirements-cpu.txt PyInstaller==6.22.3
       - run: python scripts/pyinstaller_build.py --target cpu --installer --version $env:PACS_RELEASE_VERSION
       - run: python scripts/smoke_windows_bundle.py --target cpu
+      - name: Sign setup when configured
+        shell: pwsh
+        env:
+          PACS_WINDOWS_SIGNING_THUMBPRINT: ${{ vars.PACS_WINDOWS_SIGNING_THUMBPRINT }}
+          PACS_WINDOWS_REQUIRE_SIGNING: ${{ vars.PACS_WINDOWS_REQUIRE_SIGNING }}
+        run: |
+          $setup = 'dist/windows/installer/pacs-perde-setup.exe'
+          if ($env:PACS_WINDOWS_SIGNING_THUMBPRINT) {
+            ./scripts/sign_windows_setup.ps1 -Setup $setup -Thumbprint $env:PACS_WINDOWS_SIGNING_THUMBPRINT
+          }
+          $signature = Get-AuthenticodeSignature -LiteralPath $setup
+          Write-Output "Setup Authenticode status: $($signature.Status)"
+          if ($env:PACS_WINDOWS_REQUIRE_SIGNING -eq 'true' -and $signature.Status -ne 'Valid') {
+            throw 'The release requires a trusted Authenticode signature.'
+          }
       - name: Install and verify the Windows service
         shell: pwsh
         run: |
@@ -99,9 +114,32 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  verify-upgrade:
+    needs: build-installer
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.11.15"
+          python-version: "3.11"
+          activate-environment: true
+          no-project: true
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-setup
+          path: release-assets
+      - name: Verify settings and history through a v1.0.2 upgrade
+        shell: pwsh
+        run: ./scripts/verify_windows_upgrade.ps1 -Setup release-assets/pacs-perde-setup.exe
+
   attach-draft:
     if: inputs.draft-release-id != ''
-    needs: [build-cuda, build-installer]
+    needs: [build-cuda, build-installer, verify-upgrade]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

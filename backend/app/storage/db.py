@@ -3,6 +3,7 @@ import json
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 from backend.app.config import DATABASE_PATH
+from backend.app.storage.migrations import scrub_legacy_ocr
 
 def get_db_connection():
     conn = sqlite3.connect(DATABASE_PATH, timeout=30.0)
@@ -68,11 +69,17 @@ def init_db():
         source_resource_id TEXT NOT NULL,
         output_resource_id TEXT,
         output_path TEXT,
+        validated_instances_json TEXT,
         status TEXT NOT NULL,
         error_message TEXT,
         FOREIGN KEY(job_id) REFERENCES mask_jobs(id)
     );
     """)
+
+    # Existing rows have no validated lineage and stay ineligible for export.
+    columns = {row["name"] for row in cursor.execute("PRAGMA table_info(mask_outputs)")}
+    if "validated_instances_json" not in columns:
+        cursor.execute("ALTER TABLE mask_outputs ADD COLUMN validated_instances_json TEXT")
 
     # 4. Create mask_audit_events table
     cursor.execute("""
@@ -89,7 +96,10 @@ def init_db():
     """)
 
     conn.commit()
-    conn.close()
+    try:
+        scrub_legacy_ocr(conn)
+    finally:
+        conn.close()
 
 def log_audit_event(job_id: str, event_type: str, actor: str, resource_id: Optional[str] = None, payload: Optional[dict] = None):
     import uuid
@@ -181,6 +191,7 @@ def set_job_status(job_id: str, status: str, error_message: Optional[str] = None
 def insert_detection(job_id: str, instance_id: str, frame_index: int, image_width: int, image_height: int,
                      origin_x: int, origin_y: int, end_x: int, end_y: int, detected_text: Optional[str],
                      confidence: Optional[float], reason: str, approved: int = 0, applied: int = 0) -> str:
+    # Keep the old argument for callers while writing only geometry and confidence.
     import uuid
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -188,24 +199,30 @@ def insert_detection(job_id: str, instance_id: str, frame_index: int, image_widt
     cursor.execute("""
         INSERT INTO mask_detections (
             id, job_id, instance_id, frame_index, image_width, image_height,
-            origin_x, origin_y, end_x, end_y, detected_text, confidence, reason, approved, applied
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            origin_x, origin_y, end_x, end_y, confidence, reason, approved, applied
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (det_id, job_id, instance_id, frame_index, image_width, image_height,
-          origin_x, origin_y, end_x, end_y, detected_text, confidence, reason, approved, applied))
+          origin_x, origin_y, end_x, end_y, confidence, reason, approved, applied))
     conn.commit()
     conn.close()
     return det_id
 
 def insert_output(job_id: str, source_resource_id: str, output_resource_id: Optional[str] = None,
-                  output_path: Optional[str] = None, status: str = "success", error_message: Optional[str] = None):
+                  output_path: Optional[str] = None, status: str = "success", error_message: Optional[str] = None,
+                  *, validated_instances: Optional[Dict[str, str]] = None):
     import uuid
     conn = get_db_connection()
     cursor = conn.cursor()
     out_id = str(uuid.uuid4())
     cursor.execute("""
-        INSERT INTO mask_outputs (id, job_id, source_resource_id, output_resource_id, output_path, status, error_message)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (out_id, job_id, source_resource_id, output_resource_id, output_path, status, error_message))
+        INSERT INTO mask_outputs (
+            id, job_id, source_resource_id, output_resource_id, output_path, status, error_message,
+            validated_instances_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        out_id, job_id, source_resource_id, output_resource_id, output_path, status, error_message,
+        json.dumps(validated_instances, sort_keys=True) if validated_instances else None,
+    ))
     conn.commit()
     conn.close()
 
@@ -252,6 +269,52 @@ def get_job_outputs(job_id: str) -> List[Dict[str, Any]]:
     rows = cursor.fetchall()
     conn.close()
     return [dict(r) for r in rows]
+
+def get_validated_output_instances(job_id: str) -> Dict[str, str]:
+    """Return the exact derived instances and checksums validated for a finished job."""
+    conn = get_db_connection()
+    try:
+        rows = conn.execute("""
+            SELECT o.source_resource_id, o.output_resource_id,
+                   o.validated_instances_json, j.resource_ids_json
+            FROM mask_outputs AS o
+            JOIN mask_jobs AS j ON j.id = o.job_id
+            WHERE o.job_id = ? AND j.status = 'completed'
+              AND o.status = 'success' AND o.error_message IS NULL
+              AND o.output_resource_id IS NOT NULL AND o.output_resource_id != o.source_resource_id
+              AND o.validated_instances_json IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM mask_outputs AS newer
+                  WHERE newer.job_id = o.job_id AND newer.source_resource_id = o.source_resource_id
+                    AND newer.rowid > o.rowid
+              )
+            ORDER BY o.rowid
+        """, (job_id,)).fetchall()
+    finally:
+        conn.close()
+
+    validated_instances = {}
+    for row in rows:
+        try:
+            sources = json.loads(row["resource_ids_json"])
+            derived = json.loads(row["validated_instances_json"])
+        except (TypeError, ValueError):
+            continue
+        if (
+            not isinstance(sources, list) or row["source_resource_id"] not in sources
+            or row["output_resource_id"] in sources
+            or not isinstance(derived, dict) or not derived
+            or any(not isinstance(instance_id, str) or not instance_id or instance_id in sources
+                   or not isinstance(digest, str) or len(digest) != 64
+                   or any(char not in "0123456789abcdef" for char in digest)
+                   for instance_id, digest in derived.items())
+            or any(instance_id in validated_instances and validated_instances[instance_id] != digest
+                   for instance_id, digest in derived.items())
+        ):
+            continue
+        validated_instances.update(derived)
+    return validated_instances
+
 
 def get_audit_events(job_id: str) -> List[Dict[str, Any]]:
     conn = get_db_connection()

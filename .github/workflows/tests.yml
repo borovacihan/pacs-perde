@@ -79,3 +79,40 @@ jobs:
       - name: Remove the disposable test stack
         if: always()
         run: docker compose down --volumes
+
+  export-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: compose.integrated.yaml
+      COMPOSE_PROJECT_NAME: pacs-perde-export-ci
+      PACS_ORTHANC_HTTP_PORT: 18042
+      PACS_ORTHANC_DICOM_PORT: 14242
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.11.15"
+          python-version: "3.11"
+          activate-environment: true
+          no-project: true
+      - run: uv pip install --torch-backend cpu -r requirements-dev.txt -r requirements-dicom.txt
+      - run: python scripts/prepare_ocr_models.py models
+      - run: docker compose up -d --wait --wait-timeout 120 orthanc
+      - name: Verify ZIP and real outbound DICOM against the two-study fixture
+        run: |
+          gateway=$(docker network inspect "${COMPOSE_PROJECT_NAME}_medical" --format '{{(index .IPAM.Config 0).Gateway}}')
+          python -m scripts.verify_deid_acceptance \
+            --orthanc-url "http://127.0.0.1:${PACS_ORTHANC_HTTP_PORT}" \
+            --cstore-host "$gateway" --report "$RUNNER_TEMP/export-verification.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
+        if: always()
+        with:
+          name: synthetic-export-verification
+          path: ${{ runner.temp }}/export-verification.json
+          if-no-files-found: ignore
+      - name: Remove the disposable test stack
+        if: always()
+        run: docker compose down --volumes

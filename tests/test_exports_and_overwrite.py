@@ -1,90 +1,60 @@
-import os
-import shutil
-from pathlib import Path
-from unittest.mock import patch, MagicMock
+from hashlib import sha256
+from unittest.mock import patch
+import zipfile
+
 import pytest
-from backend.app.config import EXPORTS_DIR
-from backend.app.jobs import pre_generate_exports, cleanup_duplicate_jobs
+
+from backend.app.jobs import pre_generate_exports, cleanup_duplicate_jobs, validated_export_path
 from backend.app.main import export_job_outputs, clear_jobs
+from backend.app.storage import db
+from scripts.verify_cpu_orthanc import FIXTURES, make_fixture
 
 
-@pytest.mark.parametrize("archive_type", ["dicom", "jpeg"])
-def test_archive_is_visible_only_after_cache_write_finishes(monkeypatch, tmp_path, archive_type):
+@pytest.fixture
+def cache_job(monkeypatch, tmp_path):
+    from backend.app import jobs, main
+
+    monkeypatch.setattr(jobs, "EXPORTS_DIR", tmp_path / "exports")
+    monkeypatch.setattr(main, "EXPORTS_DIR", tmp_path / "exports")
+    monkeypatch.setattr(db, "DATABASE_PATH", tmp_path / "jobs.sqlite")
+    raw, _, _ = make_fixture("SC", *FIXTURES["SC"])
+    manifest = {"derived-instance": sha256(raw).hexdigest()}
+    db.init_db()
+    db.create_job_record("job", "review", "research-deid-v1", "study", ["approved", "declined"])
+    db.insert_output("job", "approved", "derived-study", validated_instances=manifest)
+    db.insert_output("job", "declined", status="success", error_message="No approved regions to mask.")
+    db.complete_job_record("job", status="completed")
+    return raw, manifest, jobs.EXPORTS_DIR
+
+
+@pytest.mark.parametrize("archive_format", ["dicom", "jpeg"])
+def test_pre_generation_publishes_only_closed_archives_of_validated_instances(monkeypatch, cache_job, archive_format):
     from backend.app import jobs
 
-    destination = tmp_path / f"job_{archive_type}.zip"
+    raw, manifest, exports = cache_job
+    destination = validated_export_path(exports, "job", archive_format, manifest)
     visible_during_write = []
 
     class Client:
-        def create_archive(self, resource_ids):
-            return b"archive"
-
-        def get_study_instances(self, resource_id):
-            return [{"ID": "image"}]
-
-        def get_instance_preview(self, instance_id):
+        def get_instance_file(self, instance_id):
+            assert instance_id == "derived-instance"
             visible_during_write.append(destination.exists())
-            return b"preview"
+            return raw
 
-        def get_instance_tags(self, instance_id):
-            return {}
-
-    def observe_file_open(path, mode):
-        file = open(path, mode)
-        visible_during_write.append(destination.exists())
-        return file
-
-    monkeypatch.setattr(jobs, "open", observe_file_open, raising=False)
     monkeypatch.setattr(jobs, "OrthancClient", Client)
-    monkeypatch.setattr(jobs, "EXPORTS_DIR", tmp_path)
+    pre_generate_exports("job")
 
-    if archive_type == "dicom":
-        jobs.generate_dicom_zip("job", ["output"])
-    else:
-        jobs.generate_jpeg_zip("job", ["output"])
-
-    assert visible_during_write == [False]
+    assert visible_during_write == [False, archive_format == "dicom"]
     assert destination.is_file()
-    assert list(tmp_path.iterdir()) == [destination]
+    with zipfile.ZipFile(destination) as archive:
+        names = archive.namelist()
+        assert len(names) == 1
+        if archive_format == "dicom":
+            assert archive.read(names[0]) == raw
+        else:
+            assert archive.read(names[0]).startswith(b"\xff\xd8")
+    assert sorted(path.suffix for path in exports.iterdir()) == [".zip", ".zip"]
 
-
-@patch("backend.app.jobs.db")
-@patch("backend.app.jobs.OrthancClient")
-def test_pre_generate_exports(mock_client_class, mock_db, tmp_path):
-    # Setup temporary EXPORTS_DIR
-    test_exports_dir = tmp_path / "exports"
-    test_exports_dir.mkdir()
-    
-    # Temporarily patch EXPORTS_DIR in jobs
-    with patch("backend.app.jobs.EXPORTS_DIR", test_exports_dir):
-        mock_db.get_job_outputs.return_value = [
-            {"output_resource_id": "out1", "status": "success"},
-            {"source_resource_id": "src2", "output_resource_id": None, "status": "success"},
-        ]
-        
-        mock_client = mock_client_class.return_value
-        mock_client.create_archive.return_value = b"dicom_zip_data"
-        mock_client.get_study_instances.return_value = [{"ID": "inst1", "ParentSeries": "ser1"}]
-        mock_client.get_instance_preview.return_value = b"fake_png_data"
-        mock_client.get_instance_tags.return_value = {
-            "PatientID": "123",
-            "PatientName": "TEST_PATIENT",
-            "StudyDate": "20260521",
-            "StudyDescription": "Brain",
-            "SeriesNumber": "1",
-            "Modality": "MR",
-            "InstanceNumber": "1"
-        }
-        
-        pre_generate_exports("test-job-id")
-        
-        # Verify files created
-        dicom_zip = test_exports_dir / "test-job-id_dicom.zip"
-        jpeg_zip = test_exports_dir / "test-job-id_jpeg.zip"
-        
-        assert dicom_zip.exists()
-        assert dicom_zip.read_bytes() == b"dicom_zip_data"
-        assert jpeg_zip.exists()
 
 @patch("backend.app.jobs.db")
 def test_cleanup_duplicate_jobs(mock_db, tmp_path):
@@ -133,20 +103,18 @@ def test_cleanup_duplicate_jobs(mock_db, tmp_path):
         # Database delete called
         mock_db.delete_job_records.assert_called_once_with(old_job_id)
 
-@patch("backend.app.main.db")
-def test_export_job_outputs_serves_pre_generated(mock_db, tmp_path):
-    test_exports_dir = tmp_path / "exports"
-    test_exports_dir.mkdir()
-    
-    job_id = "test-job-3"
-    dicom_file = test_exports_dir / f"{job_id}_dicom.zip"
-    dicom_file.write_bytes(b"pre_gen_dicom")
-    
-    with patch("backend.app.main.EXPORTS_DIR", test_exports_dir):
-        response = export_job_outputs(job_id, format="dicom")
-        assert response is not None
-        # FileResponse serves it directly from the path
-        assert response.path == str(dicom_file)
+def test_export_job_outputs_serves_only_the_approved_cache(cache_job):
+    raw, manifest, exports = cache_job
+    with patch("backend.app.jobs.OrthancClient") as cls:
+        cls.return_value.get_instance_file.return_value = raw
+        pre_generate_exports("job")
+    legacy_archive = exports / "job_dicom.zip"
+    legacy_archive.write_bytes(b"legacy unverified archive")
+    with patch("backend.app.main.OrthancClient") as cls:
+        response = export_job_outputs("job")
+        cls.assert_not_called()
+    assert response.path == str(validated_export_path(exports, "job", "dicom", manifest))
+
 
 @patch("backend.app.main.db")
 def test_clear_jobs_purges_files(mock_db, tmp_path):

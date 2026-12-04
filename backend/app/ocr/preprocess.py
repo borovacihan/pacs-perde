@@ -260,7 +260,7 @@ def get_seg_session(use_gpu: bool = False) -> Optional[YOLOv8SegONNX]:
         try:
             cached = YOLOv8SegONNX(str(SEGMENTATION_MODEL_PATH), use_gpu=use_gpu)
         except Exception as error:
-            logger.warning("Could not initialize viewport model: %s", error)
+            logger.warning("Could not initialize viewport model (%s)", type(error).__name__)
             return None
 
         if use_gpu:
@@ -284,14 +284,14 @@ def predict_viewport(image: np.ndarray) -> Optional[np.ndarray]:
                 if session is not None:
                     return session.predict(image)
             except Exception as error:
-                logger.warning("GPU viewport inference failed, retrying on CPU: %s", error)
+                logger.warning("GPU viewport inference failed, retrying on CPU (%s)", type(error).__name__)
             session = None
         _gpu_seg_session = None
         try:
             session = get_seg_session()
             return session.predict(image) if session is not None else None
         except Exception as error:
-            logger.warning("CPU viewport inference failed, using classic contours: %s", error)
+            logger.warning("CPU viewport inference failed, using classic contours (%s)", type(error).__name__)
             return None
 
 def detect_medical_roi(image: np.ndarray) -> Optional[Tuple[int, int, int, int]]:

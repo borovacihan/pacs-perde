@@ -80,7 +80,7 @@ def main() -> None:
     parser.add_argument("--target", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--installer", action="store_true", help="Also compile the one-file setup executable")
     parser.add_argument("--iscc", type=Path, help="Path to the Inno Setup ISCC.exe compiler")
-    parser.add_argument("--version", default="1.0.2", help="Windows setup display version, e.g. 1.0.2")
+    parser.add_argument("--version", default="1.0.3", help="Windows setup display version, e.g. 1.0.3")
     parser.add_argument("--model-cache", type=Path, default=Path.home() / ".EasyOCR" / "model")
     args = parser.parse_args()
 

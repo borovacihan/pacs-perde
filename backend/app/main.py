@@ -1,20 +1,27 @@
+import io
 import uuid
 import logging
 import socket
 from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from contextlib import asynccontextmanager
 import cv2
 from fastapi import FastAPI, HTTPException, BackgroundTasks, status, Response
-from fastapi.responses import StreamingResponse, FileResponse
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from typing import List, Dict, Any
 
+from backend.app.access import DeploymentAccessMiddleware, load_shared_access
 from backend.app.config import LOG_LEVEL, EXPORTS_DIR
 from backend.app.storage import db
 from backend.app.storage.models import JobCreate, BulkStudiesMask, JobResponse, ApproveRequest, DetectionResponse, AuditEventResponse, SendToPacsRequest, ModalityRegister, ManualDetectionRequest
-from backend.app.orthanc_client import OrthancClient
-from backend.app.jobs import run_job_background, apply_approved_detections
+from backend.app.orthanc_client import OrthancClient, failure_category
+from backend.app.jobs import (
+    OutputIntegrityError, apply_approved_detections, read_validated_instance,
+    run_job_background, validated_export_path, write_validated_archive,
+)
 from backend.app.ocr import preprocess
 
 
@@ -22,6 +29,11 @@ from backend.app.ocr import preprocess
 # Configure logging
 logging.basicConfig(level=LOG_LEVEL, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
+
+def operation_failed(message: str, error: Exception) -> HTTPException:
+    logger.error("%s (%s)", message, failure_category(error))
+    return HTTPException(status_code=500, detail=message)
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -37,14 +49,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Enable CORS for local GUI integration
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(DeploymentAccessMiddleware, shared=load_shared_access())
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error(_request, error: RequestValidationError):
+    details = [{"loc": item["loc"], "type": item["type"]} for item in error.errors()]
+    return JSONResponse(status_code=422, content={"detail": details})
 
 @app.get("/health", tags=["System"])
 def get_health():
@@ -62,8 +73,8 @@ def get_health():
         conn = db.get_db_connection()
         conn.execute("SELECT 1")
         conn.close()
-    except Exception as e:
-        health_status["database"] = f"unhealthy: {str(e)}"
+    except Exception:
+        health_status["database"] = "unhealthy"
         health_status["status"] = "degraded"
         
     # Check Orthanc
@@ -71,8 +82,8 @@ def get_health():
         client = OrthancClient()
         system_info = client.get_system_info()
         health_status["orthanc"] = f"healthy (Version: {system_info.get('Version')})"
-    except Exception as e:
-        health_status["orthanc"] = f"unhealthy: {str(e)}"
+    except Exception:
+        health_status["orthanc"] = "unhealthy"
         health_status["status"] = "degraded"
         
     if health_status["status"] == "degraded":
@@ -106,9 +117,8 @@ def create_job(payload: JobCreate, background_tasks: BackgroundTasks):
             "status": "queued",
             "resourceCount": len(payload.resourceIds)
         }
-    except Exception as e:
-        logger.error(f"Failed to create job: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as error:
+        raise operation_failed("Could not create the masking job.", error) from None
 
 @app.post("/pacs-perde/bulk/studies/mask", status_code=status.HTTP_202_ACCEPTED, tags=["Jobs"])
 def create_bulk_studies_job(payload: BulkStudiesMask, background_tasks: BackgroundTasks):
@@ -135,9 +145,8 @@ def create_bulk_studies_job(payload: BulkStudiesMask, background_tasks: Backgrou
             "status": "queued",
             "resourceCount": len(payload.orthancIds)
         }
-    except Exception as e:
-        logger.error(f"Failed to create bulk job: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as error:
+        raise operation_failed("Could not create the bulk masking job.", error) from None
 @app.get("/pacs-perde/jobs", response_model=List[JobResponse], tags=["Jobs"])
 def get_jobs():
     """
@@ -182,16 +191,15 @@ def clear_jobs():
                     try:
                         item.unlink()
                         logger.info(f"Deleted export file during queue clear: {item}")
-                    except Exception as err:
-                        logger.error(f"Failed to delete export file {item} during queue clear: {err}")
+                    except Exception as error:
+                        logger.error("Could not delete an export during queue clear (%s)", failure_category(error))
                         
         return {
             "message": "Local masking job queue/history cleared.",
             "deleted": deleted
         }
-    except Exception as e:
-        logger.error(f"Failed to clear job history and export files: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as error:
+        raise operation_failed("Could not clear masking history and exports.", error) from None
 
 @app.get("/pacs-perde/jobs/{jobId}/audit", response_model=List[AuditEventResponse], tags=["Jobs"])
 def get_job_audit(jobId: str):
@@ -269,7 +277,6 @@ def get_job_review(jobId: str):
             originY=d["origin_y"],
             endX=d["end_x"],
             endY=d["end_y"],
-            detectedText=d["detected_text"], # Should be redacted in production, but okay for local backend
             confidence=d["confidence"],
             reason=d["reason"],
             approved=d["approved"],
@@ -362,7 +369,6 @@ def add_manual_detection(jobId: str, payload: ManualDetectionRequest):
         originY=d["origin_y"],
         endX=d["end_x"],
         endY=d["end_y"],
-        detectedText=d["detected_text"],
         confidence=d["confidence"],
         reason=d["reason"],
         approved=d["approved"],
@@ -405,9 +411,8 @@ def proxy_instance_preview(instanceId: str):
         client = OrthancClient()
         img_bytes = client.get_instance_preview(instanceId)
         return Response(content=img_bytes, media_type="image/png")
-    except Exception as e:
-        logger.error(f"Failed to fetch instance preview for {instanceId}: {e}")
-        raise HTTPException(status_code=500, detail=f"Preview fetch error: {str(e)}")
+    except Exception as error:
+        raise operation_failed("Could not fetch the instance preview.", error) from None
 
 @app.get("/pacs-perde/instances/{instanceId}/preview/masked", tags=["System"])
 def proxy_instance_preview_masked(instanceId: str, jobId: str):
@@ -456,9 +461,8 @@ def proxy_instance_preview_masked(instanceId: str, jobId: str):
         # Encode back to PNG
         _, encoded_img = cv2.imencode(".png", img)
         return Response(content=encoded_img.tobytes(), media_type="image/png")
-    except Exception as e:
-        logger.error(f"Failed to fetch masked instance preview for {instanceId}: {e}")
-        raise HTTPException(status_code=500, detail=f"Masked preview fetch error: {str(e)}")
+    except Exception as error:
+        raise operation_failed("Could not generate the masked instance preview.", error) from None
 
 @app.get("/pacs-perde/orthanc/studies", tags=["System"])
 def get_orthanc_studies():
@@ -484,9 +488,8 @@ def get_orthanc_studies():
                 "seriesCount": len(s.get("Series", []))
             })
         return res
-    except Exception as e:
-        logger.error(f"Failed to fetch Orthanc studies: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as error:
+        raise operation_failed("Could not list Orthanc studies.", error) from None
 
 @app.get("/pacs-perde/profiles", tags=["System"])
 def get_profiles():
@@ -505,122 +508,33 @@ def get_profiles():
 
 @app.get("/pacs-perde/jobs/{jobId}/export", tags=["Jobs"])
 def export_job_outputs(jobId: str, format: str = "dicom"):
-    """
-    Downloads all successfully masked outputs of the job as a single ZIP archive.
-    Serves pre-generated ZIP files instantly from disk if they exist,
-    otherwise falls back to on-the-fly generation.
-    Supports format='dicom' (default) or format='jpeg'.
-    """
-    suffix = "_jpeg.zip" if format.lower() == "jpeg" else "_dicom.zip"
-    file_path = EXPORTS_DIR / f"{jobId}{suffix}"
-    
-    if file_path.exists():
-        filename = f"masked_job_{jobId}_jpeg.zip" if format.lower() == "jpeg" else f"masked_job_{jobId}.zip"
-        logger.info(f"Serving pre-generated export file instantly: {file_path}")
-        return FileResponse(
-            path=str(file_path),
-            media_type="application/zip",
-            filename=filename
-        )
-        
-    logger.info(f"Pre-generated export file {file_path} not found. Falling back to on-the-fly zip generation.")
-    
-    outputs = db.get_job_outputs(jobId)
-    success_outputs = [
-        out["output_resource_id"] if out.get("output_resource_id") else out["source_resource_id"]
-        for out in outputs
-        if out["status"] in ("success", "validation_warning")
-    ]
-    if not success_outputs:
-        raise HTTPException(status_code=404, detail="No successful outputs found for this job.")
-        
-    if format.lower() == "jpeg":
-        import io
-        import zipfile
-        import numpy as np
-        import re
-        
-        def clean_filename(name: str) -> str:
-            if not name:
-                return "UNKNOWN"
-            cleaned = re.sub(r'[\\/*?:"<>|]', '_', str(name))
-            return cleaned.strip()
+    """Download the job's validated derived instances as DICOM or JPEG."""
+    instances = db.get_validated_output_instances(jobId)
+    if not instances:
+        raise HTTPException(status_code=404, detail="No validated derived outputs found for this job.")
 
-        try:
-            client = OrthancClient()
-            all_instances = []
-            
-            for res_id in success_outputs:
-                try:
-                    instances = client.get_study_instances(res_id)
-                    for inst in instances:
-                        all_instances.append(inst["ID"])
-                except Exception:
-                    try:
-                        instances = client.get_series_instances(res_id)
-                        for inst in instances:
-                            all_instances.append(inst["ID"])
-                    except Exception:
-                        all_instances.append(res_id)
-            
-            if not all_instances:
-                raise HTTPException(status_code=404, detail="No DICOM instances resolved from job outputs.")
-                
-            zip_io = io.BytesIO()
-            with zipfile.ZipFile(zip_io, "w", zipfile.ZIP_DEFLATED) as zip_file:
-                for inst_id in all_instances:
-                    try:
-                        preview_bytes = client.get_instance_preview(inst_id)
-                        tags = {}
-                        try:
-                            tags = client.get_instance_tags(inst_id)
-                        except Exception:
-                            pass
-                            
-                        pat_id = clean_filename(tags.get("PatientID", "UNKNOWN_PATIENT"))
-                        pat_name = clean_filename(tags.get("PatientName", "UNKNOWN_NAME"))
-                        study_date = clean_filename(tags.get("StudyDate", "00000000"))
-                        study_desc = clean_filename(tags.get("StudyDescription", "UNKNOWN_STUDY"))
-                        series_num = clean_filename(tags.get("SeriesNumber", "0"))
-                        modality = clean_filename(tags.get("Modality", "UNKNOWN_MODALITY"))
-                        inst_num = clean_filename(tags.get("InstanceNumber", f"inst_{inst_id[:8]}"))
-                        
-                        img = cv2.imdecode(np.frombuffer(preview_bytes, np.uint8), cv2.IMREAD_UNCHANGED)
-                        if img is not None:
-                            _, jpeg_bytes = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
-                            jpeg_data = jpeg_bytes.tobytes()
-                        else:
-                            jpeg_data = preview_bytes
-                            
-                        folder_path = f"{pat_id}_{pat_name}/{study_date}_{study_desc}/{series_num}_{modality}"
-                        file_path = f"{folder_path}/{inst_num}.jpg"
-                        
-                        zip_file.writestr(file_path, jpeg_data)
-                    except Exception as e:
-                        logger.error(f"Failed to convert instance {inst_id} to JPEG: {e}")
-                        
-            zip_io.seek(0)
-            return StreamingResponse(
-                zip_io,
-                media_type="application/zip",
-                headers={"Content-Disposition": f"attachment; filename=masked_job_{jobId}_jpeg.zip"}
-            )
-        except Exception as e:
-            logger.error(f"Failed to generate JPEG ZIP export: {e}")
-            raise HTTPException(status_code=500, detail=str(e))
-            
+    archive_format = "jpeg" if format.lower() == "jpeg" else "dicom"
+    filename = f"masked_job_{jobId}_jpeg.zip" if archive_format == "jpeg" else f"masked_job_{jobId}.zip"
+    file_path = validated_export_path(EXPORTS_DIR, jobId, archive_format, instances)
+    if file_path.is_file():
+        return FileResponse(path=str(file_path), media_type="application/zip", filename=filename)
+
     try:
         client = OrthancClient()
-        zip_bytes = client.create_archive(success_outputs)
-        import io
+        archive = io.BytesIO()
+        write_validated_archive(client, instances, archive_format, archive)
+        archive.seek(0)
         return StreamingResponse(
-            io.BytesIO(zip_bytes),
+            archive,
             media_type="application/zip",
-            headers={"Content-Disposition": f"attachment; filename=masked_job_{jobId}.zip"}
+            headers={"Content-Disposition": f"attachment; filename={filename}"},
         )
-    except Exception as e:
-        logger.error(f"Failed to create ZIP archive: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except OutputIntegrityError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    except Exception as error:
+        logger.error("Could not create ZIP archive for job %s (%s)", jobId, type(error).__name__)
+        raise HTTPException(status_code=500, detail="Could not create a ZIP of validated derived outputs.")
+
 
 @app.get("/pacs-perde/orthanc/local-info", tags=["System"])
 def get_orthanc_local_info():
@@ -656,9 +570,8 @@ def get_orthanc_local_info():
             "hostname": hostname,
             "ips": ips
         }
-    except Exception as e:
-        logger.error(f"Failed to fetch Orthanc system info: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as error:
+        raise operation_failed("Could not read Orthanc connection settings.", error) from None
 
 @app.get("/pacs-perde/modalities", tags=["System"])
 def get_modalities():
@@ -668,9 +581,8 @@ def get_modalities():
     try:
         client = OrthancClient()
         return client.get_modalities_expand()
-    except Exception as e:
-        logger.error(f"Failed to fetch modalities: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as error:
+        raise operation_failed("Could not list configured destinations.", error) from None
 
 @app.put("/pacs-perde/modalities/{name}", tags=["System"])
 def register_modality(name: str, payload: ModalityRegister):
@@ -681,9 +593,8 @@ def register_modality(name: str, payload: ModalityRegister):
         client = OrthancClient()
         client.register_modality(name, payload.aet, payload.host, payload.port)
         return {"message": f"Modality '{name}' registered successfully."}
-    except Exception as e:
-        logger.error(f"Failed to register modality: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as error:
+        raise operation_failed("Could not register the PACS destination.", error) from None
 
 @app.delete("/pacs-perde/modalities/{name}", tags=["System"])
 def delete_modality(name: str):
@@ -694,53 +605,67 @@ def delete_modality(name: str):
         client = OrthancClient()
         client.delete_modality(name)
         return {"message": f"Modality '{name}' deleted successfully."}
-    except Exception as e:
-        logger.error(f"Failed to delete modality: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as error:
+        raise operation_failed("Could not delete the PACS destination.", error) from None
 
 
 @app.post("/pacs-perde/jobs/{jobId}/send-to-pacs", tags=["Jobs"])
 def send_job_outputs_to_pacs(jobId: str, payload: SendToPacsRequest):
-    """
-    Sends all successfully masked outputs of the job to a PACS modality (registered or on-the-fly).
-    """
-    outputs = db.get_job_outputs(jobId)
-    success_outputs = [
-        out["output_resource_id"] if out.get("output_resource_id") else out["source_resource_id"]
-        for out in outputs
-        if out["status"] in ("success", "validation_warning")
-    ]
-    if not success_outputs:
-        raise HTTPException(status_code=400, detail="No successful output resources to send.")
-        
+    """Send the exact validated DICOM bytes to the selected PACS modality."""
+    instances = db.get_validated_output_instances(jobId)
+    if not instances:
+        raise HTTPException(status_code=400, detail="No validated derived outputs to send.")
+    if not payload.modalityName and (not payload.aet or not payload.host or not payload.port):
+        raise HTTPException(status_code=400, detail="Must provide either modalityName or aet, host, and port.")
+
+    client = OrthancClient()
+    modality_name = payload.modalityName
+    temporary_modality = None
+    confirmed = 0
     try:
-        client = OrthancClient()
-        modality_name = payload.modalityName
-        
-        if not modality_name:
-            if not payload.aet or not payload.host or not payload.port:
-                raise HTTPException(status_code=400, detail="Must provide either modalityName or aet, host, and port.")
-            
-            # Dynamic registration
-            modality_name = f"temp_{payload.aet.lower()}"
-            client.register_modality(modality_name, payload.aet, payload.host, payload.port)
-            
-        # Send to modality (C-STORE)
-        result = client.store_to_modality(modality_name, success_outputs)
-        
-        db.log_audit_event(jobId, "sent_to_pacs", "operator", None, {
-            "modality": modality_name,
-            "outputs_sent": len(success_outputs),
-            "orthanc_job_id": result.get("ParentJob") if isinstance(result, dict) else str(result)
-        })
-        
+        # Seal the entire selection before making any C-STORE request. Reading
+        # from the staged files avoids having Orthanc resolve mutable IDs again.
+        with TemporaryDirectory(prefix="pacs-perde-store-") as directory:
+            staged = []
+            for index, (instance_id, digest) in enumerate(instances.items()):
+                path = Path(directory) / f"{index}.dcm"
+                path.write_bytes(read_validated_instance(client, instance_id, digest))
+                staged.append(path)
+
+            if not modality_name:
+                modality_name = f"temp_{uuid.uuid4().hex}"
+                client.register_modality(modality_name, payload.aet, payload.host, payload.port)
+                temporary_modality = modality_name
+
+            for path in staged:
+                try:
+                    client.store_instance_to_modality(modality_name, path.read_bytes())
+                except Exception as error:
+                    logger.error("PACS transfer stopped for job %s (%s)", jobId, failure_category(error))
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"Confirmed {confirmed} of {len(staged)} validated DICOM transfers before the error.",
+                    ) from None
+                confirmed += 1
+
+        db.log_audit_event(jobId, "sent_to_pacs", "operator", None, {"outputs_sent": confirmed})
         return {
-            "message": f"Successfully triggered C-STORE transmission of {len(success_outputs)} resources to modality '{modality_name}'.",
-            "orthanc_result": result
+            "message": f"Sent {confirmed} validated DICOM instances to the selected PACS destination.",
+            "orthanc_result": {"InstancesSent": confirmed},
         }
-    except Exception as e:
-        logger.error(f"Failed to send outputs to PACS: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except OutputIntegrityError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise operation_failed("Could not send validated DICOM instances to PACS.", error) from None
+    finally:
+        if temporary_modality:
+            try:
+                client.delete_modality(temporary_modality)
+            except Exception as error:
+                logger.warning("Could not remove a temporary PACS destination (%s)", failure_category(error))
+
 
 # Serve static files for the dashboard
 import os

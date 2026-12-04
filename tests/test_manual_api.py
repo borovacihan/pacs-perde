@@ -3,7 +3,7 @@ from backend.app.main import app
 from unittest.mock import patch, MagicMock
 import pytest
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://127.0.0.1")
 
 @patch("backend.app.main.db")
 def test_add_manual_detection(mock_db):

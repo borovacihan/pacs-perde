@@ -15,7 +15,7 @@ def test_review_approvals_update_only_the_reviewed_job(monkeypatch, tmp_path):
     skip = db.insert_detection("review", "instance-a", 0, 10, 10, 5, 5, 9, 9, None, 1, "ocr", approved=1)
     other = db.insert_detection("other", "instance-b", 0, 10, 10, 0, 0, 4, 4, None, 1, "ocr")
 
-    response = TestClient(main.app).post("/pacs-perde/jobs/review/approve", json={
+    response = TestClient(main.app, base_url="http://127.0.0.1").post("/pacs-perde/jobs/review/approve", json={
         "approvals": [
             {"detectionId": keep, "approved": True},
             {"detectionId": skip, "approved": False},

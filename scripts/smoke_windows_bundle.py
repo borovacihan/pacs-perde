@@ -1,4 +1,4 @@
-"""Verify the frozen app in CPU mode using a synthetic loopback Orthanc fixture."""
+"""Verify a frozen Windows app with a synthetic loopback Orthanc fixture."""
 
 import argparse
 import io
@@ -68,8 +68,9 @@ def json_response(request):
         return json.load(response)
 
 
-def verify_bundle(bundle: Path, target: str) -> None:
+def verify_bundle(bundle: Path, target: str, physical_gpu: bool = False) -> None:
     internal = bundle / "_internal"
+    assert "MIT License" in (internal / "licenses" / "pacs-perde" / "LICENSE").read_text(encoding="utf-8")
     for model_name, (_, digest) in MODELS.items():
         assert has_expected_hash(internal / "models" / model_name, digest), model_name
     cuda_target = target == "cuda"
@@ -83,12 +84,14 @@ def verify_bundle(bundle: Path, target: str) -> None:
             orthanc.request_paths = []
             threading.Thread(target=orthanc.serve_forever, daemon=True).start()
             try:
-                verify_running_app(bundle, state, orthanc)
+                verify_running_app(bundle, state, orthanc, physical_gpu)
             finally:
                 orthanc.shutdown()
 
 
-def verify_running_app(bundle: Path, state: Path, orthanc: ThreadingHTTPServer) -> None:
+def verify_running_app(
+    bundle: Path, state: Path, orthanc: ThreadingHTTPServer, physical_gpu: bool = False,
+) -> None:
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -98,14 +101,19 @@ def verify_running_app(bundle: Path, state: Path, orthanc: ThreadingHTTPServer) 
         EASYOCR_MODULE_PATH=str(state / "easyocr"),
         PACS_BIND_HOST="127.0.0.1",
         PACS_PERDE_PORT=str(port),
-        PACS_COMPUTE_MODE="cpu",
-        CUDA_VISIBLE_DEVICES="-1",
+        PACS_COMPUTE_MODE="auto" if physical_gpu else "cpu",
+        PACS_SHARED_MODE="false",
+        OCR_ENGINE="easyocr",
         ORTHANC_URL=f"http://127.0.0.1:{orthanc.server_port}",
         ORTHANC_USER="",
         ORTHANC_PASSWORD="",
     )
     environment.pop("PYTHONHOME", None)
     environment.pop("PYTHONPATH", None)
+    if physical_gpu:
+        environment.pop("CUDA_VISIBLE_DEVICES", None)
+    else:
+        environment["CUDA_VISIBLE_DEVICES"] = "-1"
     log = state / "frozen.log"
     with log.open("wb") as output:
         process = subprocess.Popen(
@@ -135,7 +143,10 @@ def verify_running_app(bundle: Path, state: Path, orthanc: ThreadingHTTPServer) 
             assert (state / "exports").is_dir()
             verify_non_image_rejection(url)
             assert not any(path.endswith("/preview") for path in orthanc.request_paths)
-            verify_ocr_review(url)
+            if physical_gpu:
+                verify_gpu_ocr(url, log)
+            else:
+                verify_ocr_review(url)
         except Exception:
             print(log.read_text(errors="replace"))
             raise
@@ -173,15 +184,64 @@ def verify_ocr_review(url: str) -> None:
     job_url, job = run_review_job(url, "instance", "synthetic-instance")
     assert job["status"] == "review_required", job
     detections = json_response(job_url + "/review")
-    assert any("123456" in (row["detectedText"] or "") for row in detections), detections
+    assert detections and all(row["detectedText"] is None for row in detections), detections
+    assert any(
+        row["originX"] < 70 and row["originY"] < 65 and row["endX"] > 200 for row in detections
+    ), detections
+
+
+def verify_gpu_ocr(url: str, log: Path) -> None:
+    import torch
+
+    assert torch.cuda.is_available(), "A working physical CUDA device is required"
+    mib = 1024**2
+    verify_ocr_review(url)
+    initial_log = log.read_text(errors="replace")
+    assert "Initializing EasyOCR Reader" in initial_log and "GPU=True" in initial_log, initial_log
+    assert "GPU=False" not in initial_log and "retrying this image on CPU" not in initial_log, initial_log
+
+    initial_free, total = torch.cuda.mem_get_info()
+    assert total <= 8 * 1024 * mib, "Use a dedicated 6–8 GiB adapter for the bounded pressure fixture"
+    target_free = 1232 * mib
+    reserve = initial_free - target_free
+    assert 0 < reserve <= 3 * 1024 * mib, "Pre-test free VRAM is outside the bounded pressure range"
+    buffer = torch.empty(reserve, dtype=torch.uint8, device="cuda")
+    try:
+        buffer.fill_(1)
+        torch.cuda.synchronize()
+        low_free, _ = torch.cuda.mem_get_info()
+        assert 900 * mib <= low_free <= 1280 * mib, f"Unexpected measured VRAM under load: {low_free / mib:.0f} MiB"
+        verify_ocr_review(url)
+        pressure_log = log.read_text(errors="replace")[len(initial_log):]
+        assert "Initializing EasyOCR Reader" in pressure_log and "GPU=False" in pressure_log, pressure_log
+    finally:
+        del buffer
+        torch.cuda.empty_cache()
+
+    recovered_free, _ = torch.cuda.mem_get_info()
+    before_recovery = log.read_text(errors="replace")
+    verify_ocr_review(url)
+    recovery_log = log.read_text(errors="replace")[len(before_recovery):]
+    assert "Initializing EasyOCR Reader" in recovery_log and "GPU=True" in recovery_log, recovery_log
+    assert "retrying this image on CPU" not in recovery_log, recovery_log
+    print(json.dumps({
+        "adapter": torch.cuda.get_device_name(),
+        "vramMiB": total // mib,
+        "freeVramMiB": [initial_free // mib, low_free // mib, recovered_free // mib],
+        "verifiedOcrDevice": ["cuda", "cpu", "cuda"],
+    }))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path, nargs="?")
     parser.add_argument("--target", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--physical-gpu", action="store_true", help="Run bounded pressure testing on a 6–8 GiB NVIDIA test adapter")
     options = parser.parse_args()
+    if options.physical_gpu and options.target != "cuda":
+        parser.error("--physical-gpu requires the frozen CUDA bundle")
     target_directory = "cpu" if options.target == "cpu" else "full-cuda"
     bundle = options.bundle or Path("dist/windows", target_directory, "pacs_perde_backend")
-    verify_bundle(bundle.resolve(), options.target)
-    print(f"Frozen Windows {options.target.upper()} bundle passed the CPU smoke test.")
+    verify_bundle(bundle.resolve(), options.target, options.physical_gpu)
+    check = "physical GPU and CPU fallback" if options.physical_gpu else "CPU smoke"
+    print(f"Frozen Windows {options.target.upper()} bundle passed the {check} test.")

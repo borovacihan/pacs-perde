@@ -70,6 +70,12 @@ services:
       PACS_BIND_HOST: 0.0.0.0
       PACS_PERDE_PORT: "8000"
       PACS_COMPUTE_MODE: cpu
+      PACS_SHARED_MODE: ${PACS_SHARED_MODE:-false}
+      PACS_SHARED_ORIGIN: ${PACS_SHARED_ORIGIN:-}
+      PACS_SHARED_USER: ${PACS_SHARED_USER:-}
+      PACS_SHARED_PASSWORD: ${PACS_SHARED_PASSWORD:-}
+      PACS_SHARED_PASSWORD_FILE: ${PACS_SHARED_PASSWORD_FILE:-}
+      PACS_TRUSTED_PROXY_IPS: ${PACS_TRUSTED_PROXY_IPS:-}
       ORTHANC_URL: http://orthanc:8042
       ORTHANC_USER: ${ORTHANC_USER:-}
       ORTHANC_PASSWORD: ${ORTHANC_PASSWORD:-}
@@ -82,7 +88,7 @@ services:
     networks:
       - medical
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/live', timeout=3).close()"]
       interval: 5s
       timeout: 4s
       retries: 20
