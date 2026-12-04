@@ -45,3 +45,11 @@ Maintained by Cihan Borova at [BRVsoftware](https://brvsoftware.com).
 - [x] Prepare bundled-component notices for the installer and optional CUDA download.
 - [ ] Establish the project's release license.
 - [x] Publish the setup executable as a single download with installation instructions. [Windows v1.0.1 release](https://github.com/borovacihan/pacs-perde/releases/tag/v1.0.1)
+
+## v1.0.2 verification
+
+- **Non-image DICOM.** The same RTPLAN, RTSTRUCT, REG, and SR files were tested in automatic and review mode against disposable Orthanc. The Python app and the locally frozen Windows CPU backend both failed all eight jobs before suggesting a mask. Export requests returned HTTP 404, and the original SHA-256 values matched. [Object hashes and results](additional-modality-verification.md#v102-retest-on-the-same-four-files)
+- **Turnkey Docker.** Hosted Linux started all three containers and checked Orthanc 1.12.11 with Pixels Masker. The test verified the `PACS_PERDE` AE entry at `172.29.128.12:11112`, real DICOM C-ECHO and C-STORE, a return into Orthanc via its REST API, OCR and pixel masking, decoded DICOM and JPEG output, and preservation of the source bytes. The same run passed the Windows and Linux CPU suites and the existing Linux-container smoke check. [Hosted Docker test log](https://github.com/borovacihan/pacs-perde/actions/runs/47326082991/job/145017469547)
+- **Windows Setup.** The hosted build smoke-tested the frozen CPU and CUDA bundles with a mixed image and non-image study and a separate valid OCR review. The compiled installer passed clean Windows service startup, dashboard and translation loading, and default Orthanc and compute config checks. The setup SHA-256 is `68e47614489f3b5c265b5e33b71fbc8e394b1f8d3d19cb5c98cf0256ba414ed8`. [Windows build and installation log](https://github.com/borovacihan/pacs-perde/actions/runs/47325408883/job/145019817933)
+
+The Windows build used commit `527194cba4cb096c62cd69e95662ccb6b14538ca`. The later Docker correction changed only the Compose file and the separate receiver module, which the Windows bundle does not import. The correction and this verification record accompany the release source.

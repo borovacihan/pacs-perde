@@ -33,6 +33,8 @@ docker compose -f compose.integrated.yaml up -d --build
 
 Open [PACS Perde](http://127.0.0.1:8000/dashboard/) to run jobs and [Orthanc Web](http://127.0.0.1:8042/) to browse or upload DICOM files. The published ports are bound to the local computer.
 
+Use `docker compose -f compose.integrated.yaml stop` to stop the stack. The named volumes retain Orthanc studies, PACS Perde jobs, and exports across restarts.
+
 ### DICOM connections in the combined stack
 
 The AE title identifies a DICOM application. Use the HTTP addresses above when opening a browser or configuring the Orthanc API.
@@ -83,9 +85,9 @@ The dashboard and in-app user guide support these languages.
 
 ## Advanced setup
 
-**Windows setup details.** The same Setup EXE installs the CPU runtime offline. On supported NVIDIA machines, Setup automatically downloads optional CUDA components and verifies their checksums. The optional CUDA download for v1.0.1 is about 3.15 GB. CPU operation remains available if the download fails. Rerun Setup online to retry, or pass `/NOAUTOCUDA` to install only the CPU runtime. Machine-wide installations store configuration and job data under `%ProgramData%\PACS-Perde`.
+**Windows setup details.** The same Setup EXE installs the CPU runtime offline. On supported NVIDIA machines, Setup automatically downloads about 3.2 GB of optional CUDA components and verifies their checksums. CPU operation remains available if the download fails. Rerun Setup online to retry, or pass `/NOAUTOCUDA` to install only the CPU runtime. Machine-wide installations store configuration and job data under `%ProgramData%\PACS-Perde`.
 
-**Combined Docker ports.** If the default host ports are in use, set `PACS_PERDE_PORT`, `PACS_ORTHANC_HTTP_PORT`, or `PACS_ORTHANC_DICOM_PORT` to unused ports before starting the stack. If you change the DICOM receiver’s private IP, update the destination address in the Orthanc configuration as well.
+**Combined Docker ports.** If the default host ports are in use, set `PACS_PERDE_PORT`, `PACS_ORTHANC_HTTP_PORT`, or `PACS_ORTHANC_DICOM_PORT` to unused ports before starting the stack. If you change `PACS_DICOM_SUBNET` or `PACS_DICOM_RECEIVER_IP`, use a matching receiver IP in the [Orthanc configuration](config/orthanc.integrated.json).
 
 **NVIDIA acceleration on Linux.** With a compatible driver and the NVIDIA Container Toolkit, use the CUDA overlay for the Docker setup that connects to an existing Orthanc.
 
