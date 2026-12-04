@@ -2,7 +2,7 @@
 
 PACS Perde helps prepare DICOM images for research and teaching. It finds text written into the image and lets you compare suggested masks with the original before applying them to a copy.
 
-**[Download for Windows](https://github.com/borovacihan/pacs-perde/releases/download/v1.0.1/pacs-perde-setup.exe)**
+**[Download PACS Perde for Windows (.exe, 351 MB)](https://github.com/borovacihan/pacs-perde/releases/download/v1.0.1/pacs-perde-setup.exe)**
 
 Developed by **Cihan Borova** at [BRVsoftware](https://brvsoftware.com).
 
@@ -10,7 +10,7 @@ Developed by **Cihan Borova** at [BRVsoftware](https://brvsoftware.com).
 
 Setup requires Windows 10 or 11 (64-bit). PACS Perde connects to an existing Orthanc server where your studies are stored. Ask your PACS or IT team for the server address and any sign-in details if Orthanc runs on another computer. Orthanc needs the Pixels Masker add-on to save masked copies.
 
-1. Download `pacs-perde-setup.exe` and double-click it.
+1. Download [pacs-perde-setup.exe](https://github.com/borovacihan/pacs-perde/releases/download/v1.0.1/pacs-perde-setup.exe), then double-click the downloaded file.
 2. If Windows asks whether to let the installer make changes, choose **Yes**.
 3. Keep the default Orthanc address if Orthanc runs on this computer. For a different server, enter the address from your PACS or IT team. Continue to **Install**.
 4. Leave **Open PACS Perde** selected and click **Finish** to open the dashboard in your browser. You can also open **PACS Perde Dashboard** from the Windows Start menu.
