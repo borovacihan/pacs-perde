@@ -4,6 +4,7 @@ import base64
 import json
 import logging
 import os
+import sys
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
@@ -20,6 +21,11 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 ORTHANC_HTTP = build_opener(ProxyHandler({}), NoRedirect())
+
+
+def log_rejection(event):
+    response = event.assoc.acceptor.primitive
+    logger.warning("DICOM association rejected (source %d, reason %d)", response.result_source, response.diagnostic)
 
 
 def store_instance(event, instances_url, authorization, max_bytes):
@@ -52,6 +58,22 @@ def store_instance(event, instances_url, authorization, max_bytes):
         return 0xA700
 
 
+def healthcheck():
+    ae = AE(ae_title=os.environ.get("ORTHANC_DICOM_AET", "ORTHANC"))
+    ae.acse_timeout = ae.dimse_timeout = ae.network_timeout = 2
+    ae.add_requested_context(Verification)
+    association = ae.associate(
+        "127.0.0.1", int(os.environ.get("PACS_DICOM_PORT", "11112")),
+        ae_title=os.environ.get("PACS_DICOM_AET", "PACS_PERDE"),
+    )
+    if not association.is_established:
+        return False
+    try:
+        return getattr(association.send_c_echo(), "Status", None) == 0
+    finally:
+        association.release()
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     logging.getLogger("pynetdicom").setLevel(logging.WARNING)
@@ -77,7 +99,7 @@ def main():
     ae = AE(ae_title=aet)
     ae.require_called_aet = True
     ae.require_calling_aet = [os.environ.get("ORTHANC_DICOM_AET", "ORTHANC")]
-    ae.maximum_associations = 2
+    ae.maximum_associations = 4
     ae.acse_timeout = 10
     ae.dimse_timeout = 30
     ae.network_timeout = 30
@@ -88,9 +110,14 @@ def main():
     logger.info("DICOM receiver listening as %s on port %d", aet, port)
     ae.start_server(
         (host, port),
-        evt_handlers=[(evt.EVT_C_STORE, store_instance, [f"{url}/instances", authorization, max_bytes])],
+        evt_handlers=[
+            (evt.EVT_C_STORE, store_instance, [f"{url}/instances", authorization, max_bytes]),
+            (evt.EVT_REJECTED, log_rejection),
+        ],
     )
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--healthcheck"]:
+        sys.exit(0 if healthcheck() else 1)
     main()

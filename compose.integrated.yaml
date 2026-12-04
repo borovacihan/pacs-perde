@@ -48,9 +48,9 @@ services:
       medical:
         ipv4_address: ${PACS_DICOM_RECEIVER_IP:-172.29.128.12}
     healthcheck:
-      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 11112), 2).close()"]
+      test: ["CMD", "python", "dicom_receiver.py", "--healthcheck"]
       interval: 5s
-      timeout: 3s
+      timeout: 9s
       retries: 12
 
   pacs-perde:
