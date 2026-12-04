@@ -1,4 +1,6 @@
-from unittest.mock import Mock
+import ctypes
+from types import SimpleNamespace
+from unittest.mock import Mock, call
 
 import numpy as np
 import pytest
@@ -30,6 +32,122 @@ def test_automatic_mode_adapts_between_images(monkeypatch):
     assert fast.gpu and small.gpu and available_again.gpu
     assert fast.batch_size > small.batch_size >= 1
     assert not cpu.gpu and cpu.batch_size == 1
+
+
+@pytest.fixture
+def cuda_telemetry(monkeypatch):
+    import torch
+
+    mib = 1024**2
+    devices = [
+        "12345678-abcd-ef01-2345-123456789abc",
+        "GPU-87654321-1234-abcd-9876-fedcba987654",
+    ]
+    cuda = SimpleNamespace(
+        is_available=lambda: True,
+        current_device=Mock(return_value=0),
+        get_device_properties=lambda index=None: SimpleNamespace(uuid=devices[index or 0]),
+        mem_get_info=Mock(return_value=(3_000 * mib, 6_144 * mib)),
+        memory_reserved=Mock(return_value=800 * mib),
+        memory_allocated=Mock(return_value=300 * mib),
+    )
+    monkeypatch.setattr(torch, "cuda", cuda)
+    monkeypatch.setattr(compute, "_WINDOWS", True)
+    monkeypatch.setattr(compute, "COMPUTE_MODE", "auto")
+    return cuda
+
+
+@pytest.fixture
+def nvml_driver(monkeypatch):
+    def device_by_uuid(uuid, pointer):
+        handles = {
+            b"GPU-12345678-abcd-ef01-2345-123456789abc": 42,
+            b"GPU-87654321-1234-abcd-9876-fedcba987654": 24,
+        }
+        if uuid not in handles:
+            return 6
+        ctypes.cast(pointer, ctypes.POINTER(ctypes.c_void_p))[0] = handles[uuid]
+        return 0
+
+    driver = SimpleNamespace(
+        nvmlInit_v2=Mock(return_value=0),
+        nvmlDeviceGetHandleByUUID=Mock(side_effect=device_by_uuid),
+        nvmlDeviceGetMemoryInfo=Mock(),
+    )
+    load = Mock(return_value=driver)
+    monkeypatch.setattr(ctypes, "CDLL", load)
+    compute._load_windows_nvml.cache_clear()
+    yield driver, load
+    compute._load_windows_nvml.cache_clear()
+
+
+def test_windows_gpu_budget_rechecks_physical_pressure_without_adding_cuda_cache(cuda_telemetry, nvml_driver):
+    driver, load = nvml_driver
+    readings = iter((3_000, 1_091, 0, 3_000))
+
+    def read_memory(handle, pointer):
+        mib = 1024**2
+        free = next(readings)
+        assert handle.value == 42
+        values = ctypes.cast(pointer, ctypes.POINTER(ctypes.c_ulonglong))
+        values[0], values[1], values[2] = 6_144 * mib, free * mib, (6_144 - free) * mib
+        return 0
+
+    driver.nvmlDeviceGetMemoryInfo.side_effect = read_memory
+    before, loaded, exhausted, after = [compute.plan_ocr((400, 800), True) for _ in range(4)]
+
+    assert [plan.gpu for plan in (before, loaded, exhausted, after)] == [True, False, False, True]
+    load.assert_called_once_with("nvml.dll", winmode=0x800)
+    driver.nvmlInit_v2.assert_called_once_with()
+    assert driver.nvmlDeviceGetHandleByUUID.call_count == 1
+    assert driver.nvmlDeviceGetMemoryInfo.call_count == 4
+
+
+def test_windows_gpu_budget_matches_active_cuda_device_by_uuid(cuda_telemetry, nvml_driver):
+    driver, _ = nvml_driver
+
+    def read_memory(handle, pointer):
+        mib = 1024**2
+        free = {42: 800, 24: 5_000}[handle.value]
+        values = ctypes.cast(pointer, ctypes.POINTER(ctypes.c_ulonglong))
+        values[0], values[1], values[2] = 6_144 * mib, free * mib, (6_144 - free) * mib
+        return 0
+
+    driver.nvmlDeviceGetMemoryInfo.side_effect = read_memory
+    assert not compute.plan_ocr((400, 800), True).gpu
+    cuda_telemetry.current_device.return_value = 1
+    assert compute.cuda_memory() == (3_500 * 1024**2, 6_144 * 1024**2)
+    assert cuda_telemetry.mem_get_info.call_args == call(1)
+    assert cuda_telemetry.memory_allocated.call_args == call(1)
+    assert [current.args[0] for current in driver.nvmlDeviceGetHandleByUUID.call_args_list] == [
+        b"GPU-12345678-abcd-ef01-2345-123456789abc",
+        b"GPU-87654321-1234-abcd-9876-fedcba987654",
+    ]
+
+
+@pytest.mark.parametrize("failure", ["missing-dll", "init", "unknown-device", "missing-memory"])
+def test_windows_unavailable_nvml_uses_current_cuda_estimate(cuda_telemetry, nvml_driver, failure):
+    driver, load = nvml_driver
+    if failure == "missing-dll":
+        load.side_effect = OSError("Driver NVML not installed")
+    elif failure == "init":
+        driver.nvmlInit_v2.return_value = 1
+    elif failure == "unknown-device":
+        driver.nvmlDeviceGetHandleByUUID.side_effect = None
+        driver.nvmlDeviceGetHandleByUUID.return_value = 6
+    else:
+        driver.nvmlDeviceGetMemoryInfo.return_value = 3
+
+    assert compute.cuda_memory() == (3_500 * 1024**2, 6_144 * 1024**2)
+    load.assert_called_once()
+
+
+def test_non_windows_budget_never_loads_nvml(monkeypatch, cuda_telemetry, nvml_driver):
+    monkeypatch.setattr(compute, "_WINDOWS", False)
+    _, load = nvml_driver
+
+    assert compute.cuda_memory() == (3_500 * 1024**2, 6_144 * 1024**2)
+    load.assert_not_called()
 
 
 def test_gpu_failure_retries_same_pixels_on_cpu(monkeypatch):

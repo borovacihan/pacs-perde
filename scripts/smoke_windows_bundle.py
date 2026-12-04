@@ -195,39 +195,58 @@ def verify_gpu_ocr(url: str, log: Path) -> None:
 
     assert torch.cuda.is_available(), "A working physical CUDA device is required"
     mib = 1024**2
+    device = torch.cuda.get_device_properties(torch.cuda.current_device())
+    assert 6_000 <= device.total_memory // mib <= 8 * 1024, "Use a dedicated 6–8 GiB NVIDIA test adapter"
+    uuid = str(device.uuid)
+    nvidia_id = uuid if uuid.startswith("GPU-") else f"GPU-{uuid}"
+
+    def device_memory() -> tuple[int, int]:
+        output = subprocess.check_output(
+            ["nvidia-smi", "--id", nvidia_id, "--query-gpu=memory.free,utilization.gpu", "--format=csv,noheader,nounits"],
+            text=True, creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        free, utilization = output.strip().split(",")
+        return int(free), int(utilization)
+
+    free, utilization = device_memory()
+    assert free >= 2650 and utilization <= 30, "The test adapter must have free memory and no heavy work"
     verify_ocr_review(url)
     initial_log = log.read_text(errors="replace")
     assert "Initializing EasyOCR Reader" in initial_log and "GPU=True" in initial_log, initial_log
     assert "GPU=False" not in initial_log and "retrying this image on CPU" not in initial_log, initial_log
 
-    initial_free, total = torch.cuda.mem_get_info()
-    assert total <= 8 * 1024 * mib, "Use a dedicated 6–8 GiB adapter for the bounded pressure fixture"
-    target_free = 1232 * mib
-    reserve = initial_free - target_free
-    assert 0 < reserve <= 3 * 1024 * mib, "Pre-test free VRAM is outside the bounded pressure range"
-    buffer = torch.empty(reserve, dtype=torch.uint8, device="cuda")
+    initial_free, _ = device_memory()
+    buffers = []
+    allocated = 0
     try:
-        buffer.fill_(1)
-        torch.cuda.synchronize()
-        low_free, _ = torch.cuda.mem_get_info()
-        assert 900 * mib <= low_free <= 1280 * mib, f"Unexpected measured VRAM under load: {low_free / mib:.0f} MiB"
+        free = initial_free
+        while free > 1120 and allocated < 4096:
+            step = min(128, max(16, (free - 1040) // 2), 4096 - allocated)
+            buffers.append(torch.full((step * mib,), 1, dtype=torch.uint8, device="cuda"))
+            torch.cuda.synchronize()
+            allocated += step
+            free, _ = device_memory()
+        low_free = free
+        assert 760 <= low_free <= 1280, f"Unexpected device-wide VRAM under load: {low_free} MiB"
         verify_ocr_review(url)
         pressure_log = log.read_text(errors="replace")[len(initial_log):]
         assert "Initializing EasyOCR Reader" in pressure_log and "GPU=False" in pressure_log, pressure_log
+        assert "retrying this image on CPU" not in pressure_log, pressure_log
     finally:
-        del buffer
+        buffers.clear()
         torch.cuda.empty_cache()
 
-    recovered_free, _ = torch.cuda.mem_get_info()
+    recovered_free, _ = device_memory()
     before_recovery = log.read_text(errors="replace")
     verify_ocr_review(url)
     recovery_log = log.read_text(errors="replace")[len(before_recovery):]
     assert "Initializing EasyOCR Reader" in recovery_log and "GPU=True" in recovery_log, recovery_log
     assert "retrying this image on CPU" not in recovery_log, recovery_log
     print(json.dumps({
-        "adapter": torch.cuda.get_device_name(),
-        "vramMiB": total // mib,
-        "freeVramMiB": [initial_free // mib, low_free // mib, recovered_free // mib],
+        "adapter": device.name,
+        "vramMiB": device.total_memory // mib,
+        "freeVramMiB": [initial_free, low_free, recovered_free],
+        "testPressureMiB": allocated,
         "verifiedOcrDevice": ["cuda", "cpu", "cuda"],
     }))
 
