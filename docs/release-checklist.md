@@ -32,7 +32,7 @@ Maintained by Cihan Borova at [BRVsoftware](https://brvsoftware.com).
 - [x] Verify that the Windows v1.0.1 setup is a single 350,617,297-byte executable with offline CPU support, a default local Orthanc option, and a checked dashboard launch on Finish.
 - [x] Verify the split optional CUDA runtime under the GitHub asset size limit and test extraction and CPU-mode startup before activation.
 - [x] Run the frozen Windows backend on CPU with the bundled dashboard, models, and a synthetic Orthanc review.
-- [ ] Verify installation and service startup on a clean Windows system.
+- [x] Verify the published setup, service startup, and dashboard on clean Windows in CPU mode. [Windows installation test](https://github.com/borovacihan/pacs-perde/actions/runs/47320737335/job/145000585058)
 - [x] Provide a reproducible Linux setup and validate the CPU and CUDA Compose manifests.
 - [x] Start the CPU Compose stack on Ubuntu and verify the dashboard, translations, and bundled OCR weights.
 - [x] Confirm the production distribution includes the selected GPU runtime and defaults to automatic compute selection. Keep development and validation runs on CPU.
@@ -44,4 +44,4 @@ Maintained by Cihan Borova at [BRVsoftware](https://brvsoftware.com).
 - [x] Verify that the README shows three English screenshots from a synthetic demo and lists the three supported languages separately.
 - [x] Prepare bundled-component notices for the installer and optional CUDA download.
 - [ ] Establish the project's release license.
-- [ ] Make the setup executable available as a single download and link the installation instructions.
+- [x] Publish the setup executable as a single download with installation instructions. [Windows v1.0.1 release](https://github.com/borovacihan/pacs-perde/releases/tag/v1.0.1)
