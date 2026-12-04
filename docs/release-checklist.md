@@ -28,7 +28,9 @@ Maintained by Cihan Borova at [BRVsoftware](https://brvsoftware.com).
 ## 5. Verify integration and distribution
 
 - [x] Run representative Orthanc review jobs with the source images preserved. Distinguish real PACS tests from mocked tests and record output cases separately.
-- [x] Build one Windows installer executable with the CUDA runtime and verify the final file and checksum.
+- [x] Verify 11 single-frame workflows and the native multiframe export block on public clinical DICOM. Record automatic and operator-drawn mask results separately. [Clinical verification](clinical-verification.md)
+- [x] Verify that the Windows v1.0.1 setup is a single 350,617,297-byte executable with offline CPU support, a default local Orthanc option, and a checked dashboard launch on Finish.
+- [x] Verify the split optional CUDA runtime under the GitHub asset size limit and test extraction and CPU-mode startup before activation.
 - [x] Run the frozen Windows backend on CPU with the bundled dashboard, models, and a synthetic Orthanc review.
 - [ ] Verify installation and service startup on a clean Windows system.
 - [x] Provide a reproducible Linux setup and validate the CPU and CUDA Compose manifests.
@@ -39,7 +41,7 @@ Maintained by Cihan Borova at [BRVsoftware](https://brvsoftware.com).
 ## 6. Prepare the GitHub release
 
 - [x] Create the public GitHub repository and verify the public source inventory.
-- [x] Prepare three README images from a synthetic demo.
-- [ ] Verify bundled dependencies and redistribution notices for public installer distribution.
-- [ ] Document bundled-component licenses and establish the project's release license.
+- [x] Verify that the README shows three English screenshots from a synthetic demo and lists the three supported languages separately.
+- [x] Prepare bundled-component notices for the installer and optional CUDA download.
+- [ ] Establish the project's release license.
 - [ ] Make the setup executable available as a single download and link the installation instructions.
