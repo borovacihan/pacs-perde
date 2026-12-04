@@ -1,0 +1,287 @@
+// Entries are ordered English, Turkish, German.
+const dashboardLanguages = ['en', 'tr', 'de'];
+const dashboardMessages = {
+  title: ['PACS Perde · Masking workspace', 'PACS Perde · Maskeleme çalışma alanı', 'PACS Perde · Arbeitsbereich für Maskierung'],
+  workspace: ['Workspace', 'Çalışma alanı', 'Arbeitsbereich'],
+  subtitle: ['DICOM masking workspace', 'DICOM maskeleme çalışma alanı', 'Arbeitsbereich für DICOM-Maskierung'],
+  language: ['Language', 'Dil', 'Sprache'],
+  apiStatus: ['API status', 'API durumu', 'API-Status'],
+  orthancStatus: ['Orthanc status', 'Orthanc durumu', 'Orthanc-Status'],
+  jobs: ['Jobs', 'İşler', 'Aufträge'],
+  findStudies: ['Find studies', 'Tetkik ara', 'Studien suchen'],
+  pacsSettings: ['PACS settings', 'PACS ayarları', 'PACS-Einstellungen'],
+  help: ['User guide', 'Kullanım kılavuzu', 'Benutzerhandbuch'],
+  maskingJobs: ['Masking jobs', 'Maskeleme işleri', 'Maskierungsaufträge'],
+  jobsIntro: ['Review detected areas, track progress, and export masked results.', 'Tespit edilen alanları inceleyin, ilerlemeyi takip edin ve maskelenmiş sonuçları dışa aktarın.', 'Erkannte Bereiche prüfen, den Fortschritt verfolgen und maskierte Ergebnisse exportieren.'],
+  newJob: ['New masking job', 'Yeni maskeleme işi', 'Neuer Maskierungsauftrag'],
+  filterJobs: ['Filter jobs by status', 'İşleri duruma göre filtrele', 'Aufträge nach Status filtern'],
+  allJobs: ['All jobs', 'Tüm işler', 'Alle Aufträge'],
+  needsReview: ['Needs review', 'İnceleme gerekiyor', 'Prüfung erforderlich'],
+  completed: ['Completed', 'Tamamlandı', 'Abgeschlossen'],
+  failed: ['Failed', 'Başarısız', 'Fehlgeschlagen'],
+  queued: ['Queued', 'Sırada', 'In der Warteschlange'],
+  inProgress: ['In progress', 'İşleniyor', 'In Bearbeitung'],
+  rejected: ['Rejected', 'Reddedildi', 'Abgelehnt'],
+  refresh: ['Refresh', 'Yenile', 'Aktualisieren'],
+  queueOptions: ['Queue options', 'Kuyruk seçenekleri', 'Warteschlangenoptionen'],
+  clearHistory: ['Clear job history', 'İş geçmişini temizle', 'Auftragsverlauf löschen'],
+  job: ['Job', 'İş', 'Auftrag'],
+  status: ['Status', 'Durum', 'Status'],
+  imagesProcessed: ['Images processed', 'İşlenen görüntüler', 'Verarbeitete Bilder'],
+  created: ['Created', 'Oluşturulma', 'Erstellt'],
+  actions: ['Actions', 'İşlemler', 'Aktionen'],
+  loadingJobs: ['Loading jobs…', 'İşler yükleniyor…', 'Aufträge werden geladen…'],
+  jobsRefreshed: ['Job list refreshed.', 'İş listesi yenilendi.', 'Auftragsliste aktualisiert.'],
+  jobsRefreshError: ['Could not refresh jobs. Use Refresh to try again.', 'İşler yenilenemedi. Tekrar denemek için Yenile’yi seçin.', 'Aufträge konnten nicht aktualisiert werden. Wählen Sie „Aktualisieren“, um es erneut zu versuchen.'],
+  jobsUnavailable: ['Jobs unavailable', 'İşlere erişilemiyor', 'Aufträge nicht verfügbar'],
+  noJobs: ['No masking jobs yet.', 'Henüz maskeleme işi yok.', 'Es gibt noch keine Maskierungsaufträge.'],
+  noFilteredJobs: ['No jobs with this status.', 'Bu durumda iş yok.', 'Keine Aufträge mit diesem Status.'],
+  showAllJobs: ['Show all jobs', 'Tüm işleri göster', 'Alle Aufträge anzeigen'],
+  studyOne: ['{count} study', '{count} tetkik', '{count} Studie'],
+  studyMany: ['{count} studies', '{count} tetkik', '{count} Studien'],
+  resourceSeries: ['{count} series', '{count} seri', '{count} Serien'],
+  resourceInstancesOne: ['{count} image', '{count} görüntü', '{count} Bild'],
+  resourceInstancesMany: ['{count} images', '{count} görüntü', '{count} Bilder'],
+  manualReview: ['Manual review', 'Operatör incelemesi', 'Manuelle Prüfung'],
+  automatic: ['Automatic', 'Otomatik', 'Automatisch'],
+  reviewMasks: ['Review masks', 'Maskeleri incele', 'Masken prüfen'],
+  viewDetails: ['View details', 'Ayrıntıları göster', 'Details anzeigen'],
+  outputOptions: ['Output options', 'Çıktı seçenekleri', 'Ausgabeoptionen'],
+  downloadDicom: ['Download DICOM ZIP', 'DICOM ZIP indir', 'DICOM-ZIP herunterladen'],
+  downloadJpeg: ['Download JPEG ZIP', 'JPEG ZIP indir', 'JPEG-ZIP herunterladen'],
+  sendToPacs: ['Send to PACS', 'PACS’a gönder', 'An PACS senden'],
+  clearHistoryConfirm: ['Clear the local job history? DICOM images in PACS will be kept.', 'Yerel iş geçmişi temizlensin mi? PACS’taki DICOM görüntüleri korunur.', 'Lokalen Auftragsverlauf löschen? Die DICOM-Bilder im PACS bleiben erhalten.'],
+  historyCleared: ['Local job history cleared.', 'Yerel iş geçmişi temizlendi.', 'Der lokale Auftragsverlauf wurde gelöscht.'],
+  clearHistoryError: ['Could not clear job history.', 'İş geçmişi temizlenemedi.', 'Der Auftragsverlauf konnte nicht gelöscht werden.'],
+  studiesIntro: ['Choose studies and decide whether to review masks before applying them.', 'Tetkikleri seçin ve maskelerin uygulama öncesi incelenip incelenmeyeceğini belirleyin.', 'Wählen Sie Studien aus und legen Sie fest, ob Masken vor der Anwendung geprüft werden.'],
+  selectStudies: ['Select studies', 'Tetkikleri seç', 'Studien auswählen'],
+  searchBy: ['Search by patient name, patient ID, or study description', 'Hasta adı, hasta kimliği veya tetkik açıklamasına göre ara', 'Nach Patientenname, Patienten-ID oder Studienbeschreibung suchen'],
+  searchStudies: ['Search studies', 'Tetkiklerde ara', 'Studien durchsuchen'],
+  selectAllStudies: ['Select all matching studies', 'Eşleşen tüm tetkikleri seç', 'Alle passenden Studien auswählen'],
+  patient: ['Patient', 'Hasta', 'Patient'],
+  study: ['Study', 'Tetkik', 'Studie'],
+  series: ['Series', 'Seri', 'Serien'],
+  loadingStudies: ['Loading studies from PACS…', 'Tetkikler PACS’tan yükleniyor…', 'Studien werden aus dem PACS geladen…'],
+  maskingOptions: ['Masking options', 'Maskeleme seçenekleri', 'Maskierungsoptionen'],
+  howApply: ['How should masks be applied?', 'Maskeler nasıl uygulansın?', 'Wie sollen die Masken angewendet werden?'],
+  beforeApplying: ['Review before applying', 'Uygulamadan önce incele', 'Vor der Anwendung prüfen'],
+  applyAutomatically: ['Apply automatically', 'Otomatik uygula', 'Automatisch anwenden'],
+  reviewModeDescription: ['Check the detected areas and choose which ones to mask.', 'Tespit edilen alanları kontrol edin ve maskelenecek alanları seçin.', 'Prüfen Sie die erkannten Bereiche und wählen Sie aus, welche maskiert werden sollen.'],
+  autoModeDescription: ['Apply detected masks without operator review.', 'Tespit edilen maskeleri operatör incelemesi olmadan uygula.', 'Erkannte Masken ohne manuelle Prüfung anwenden.'],
+  maskingProfile: ['Masking profile', 'Maskeleme profili', 'Maskierungsprofil'],
+  loading: ['Loading…', 'Yükleniyor…', 'Wird geladen…'],
+  profile: ['Profile', 'Profil', 'Profil'],
+  noProfile: ['No profile selected', 'Profil seçilmedi', 'Kein Profil ausgewählt'],
+  profilesEmpty: ['No masking profiles are available.', 'Kullanılabilir maskeleme profili yok.', 'Es sind keine Maskierungsprofile verfügbar.'],
+  profilesError: ['Could not load profiles. Use Refresh to try again.', 'Profiller yüklenemedi. Tekrar denemek için Yenile’yi seçin.', 'Profile konnten nicht geladen werden. Wählen Sie „Aktualisieren“, um es erneut zu versuchen.'],
+  selectOneStudy: ['{count} study selected', '{count} tetkik seçildi', '{count} Studie ausgewählt'],
+  selectManyStudies: ['{count} studies selected', '{count} tetkik seçildi', '{count} Studien ausgewählt'],
+  outsideSearch: ['{count} outside search', '{count} tanesi arama dışında', '{count} außerhalb der Suche'],
+  clearSelection: ['Clear selection', 'Seçimi temizle', 'Auswahl aufheben'],
+  startReview: ['Start review job', 'İncelemeli işi başlat', 'Auftrag mit Prüfung starten'],
+  startAuto: ['Start automatic job', 'Otomatik işi başlat', 'Automatischen Auftrag starten'],
+  starting: ['Starting…', 'Başlatılıyor…', 'Wird gestartet…'],
+  studyUnavailable: ['Studies unavailable', 'Tetkiklere erişilemiyor', 'Studien nicht verfügbar'],
+  studiesRefreshError: ['Could not refresh studies. Use Refresh to try again.', 'Tetkikler yenilenemedi. Tekrar denemek için Yenile’yi seçin.', 'Studien konnten nicht aktualisiert werden. Wählen Sie „Aktualisieren“, um es erneut zu versuchen.'],
+  unnamedPatient: ['Unnamed patient', 'Adı belirtilmemiş hasta', 'Patient ohne Namen'],
+  noDescription: ['No description', 'Açıklama yok', 'Keine Beschreibung'],
+  bornOn: ['Born {date}', 'Doğum {date}', 'Geboren am {date}'],
+  noSearchResults: ['No studies match your search.', 'Aramanızla eşleşen tetkik yok.', 'Keine Studien entsprechen Ihrer Suche.'],
+  noStudies: ['There are no studies available in PACS.', 'PACS’ta kullanılabilir tetkik yok.', 'Im PACS sind keine Studien verfügbar.'],
+  shownStudies: ['{shown} of {total} studies shown', '{total} tetkikten {shown} tanesi gösteriliyor', '{shown} von {total} Studien angezeigt'],
+  createdJob: ['Masking job added to the queue.', 'Maskeleme işi kuyruğa eklendi.', 'Der Maskierungsauftrag wurde zur Warteschlange hinzugefügt.'],
+  createJobError: ['Could not start the job. Your study selection is still available.', 'İş başlatılamadı. Tetkik seçiminiz korundu.', 'Der Auftrag konnte nicht gestartet werden. Ihre Studienauswahl bleibt erhalten.'],
+  pacsIntro: ['Manage destinations for sending masked DICOM files.', 'Maskelenmiş DICOM dosyalarının gönderileceği hedefleri yönetin.', 'Ziele für den Versand maskierter DICOM-Dateien verwalten.'],
+  senderDetails: ['Sender connection details', 'Gönderici bağlantı bilgileri', 'Verbindungsdaten des Senders'],
+  senderDescription: ['Configure the destination PACS to accept incoming DICOM storage requests from the sender below.', 'Hedef PACS’ı aşağıda belirtilen göndericiden gelen DICOM depolama isteklerini kabul edecek şekilde yapılandırın.', 'Konfigurieren Sie das Ziel-PACS so, dass es eingehende DICOM-Speicheranfragen des unten aufgeführten Senders annimmt.'],
+  localAet: ['Local AE title (AET)', 'Yerel AE başlığı (AET)', 'Lokaler AE-Titel (AET)'],
+  localPort: ['Local DICOM port', 'Yerel DICOM portu', 'Lokaler DICOM-Port'],
+  hostIps: ['Host IP addresses', 'Sunucu IP adresleri', 'IP-Adressen des Servers'],
+  hostname: ['System hostname', 'Sistem ana bilgisayar adı', 'System-Hostname'],
+  retrieving: ['Retrieving…', 'Alınıyor…', 'Wird abgerufen…'],
+  error: ['Error', 'Hata', 'Fehler'],
+  localInfoError: ['Could not load sender connection details.', 'Gönderici bağlantı bilgileri yüklenemedi.', 'Die Verbindungsdaten des Senders konnten nicht geladen werden.'],
+  savedDestinations: ['Saved destinations', 'Kayıtlı hedefler', 'Gespeicherte Ziele'],
+  refreshDestinations: ['Refresh destinations', 'Hedefleri yenile', 'Ziele aktualisieren'],
+  name: ['Name', 'Ad', 'Name'],
+  aet: ['AE title (AET)', 'AE başlığı (AET)', 'AE-Titel (AET)'],
+  hostIp: ['Host / IP', 'Sunucu / IP', 'Host / IP'],
+  port: ['Port', 'Port', 'Port'],
+  loadingDestinations: ['Loading destinations…', 'Hedefler yükleniyor…', 'Ziele werden geladen…'],
+  emptyDestinations: ['No destinations are registered in Orthanc.', 'Orthanc’ta kayıtlı hedef yok.', 'In Orthanc sind keine Ziele registriert.'],
+  registered: ['Registered', 'Kayıtlı', 'Registriert'],
+  destinationsUnavailable: ['Destinations unavailable', 'Hedeflere erişilemiyor', 'Ziele nicht verfügbar'],
+  destinationsLoadError: ['Could not load PACS destinations.', 'PACS hedefleri yüklenemedi.', 'Die PACS-Ziele konnten nicht geladen werden.'],
+  addDestination: ['Add a destination', 'Hedef ekle', 'Ziel hinzufügen'],
+  editDestination: ['Edit destination', 'Hedefi düzenle', 'Ziel bearbeiten'],
+  deleteDestination: ['Delete destination', 'Hedefi sil', 'Ziel löschen'],
+  modalityName: ['Destination name (identifier)', 'Hedef adı (tanımlayıcı)', 'Zielname (Kennung)'],
+  hostOrName: ['Host IP or hostname', 'Sunucu IP’si veya ana bilgisayar adı', 'Host-IP oder Hostname'],
+  portNumber: ['Port number', 'Port numarası', 'Portnummer'],
+  exampleDestination: ['e.g. HOSP_PACS', 'ör. HOSP_PACS', 'z. B. HOSP_PACS'],
+  exampleAet: ['e.g. CENTRALPACS', 'ör. CENTRALPACS', 'z. B. CENTRALPACS'],
+  exampleHost: ['e.g. 192.168.1.50', 'ör. 192.168.1.50', 'z. B. 192.168.1.50'],
+  examplePort: ['e.g. 104', 'ör. 104', 'z. B. 104'],
+  exampleStore: ['e.g. PACS_STORE', 'ör. PACS_STORE', 'z. B. PACS_STORE'],
+  exampleCustomHost: ['e.g. 192.168.1.100', 'ör. 192.168.1.100', 'z. B. 192.168.1.100'],
+  saveDestination: ['Save destination', 'Hedefi kaydet', 'Ziel speichern'],
+  cancelEdit: ['Cancel edit', 'Düzenlemeyi iptal et', 'Bearbeitung abbrechen'],
+  deleteDestinationConfirm: ['Delete the PACS destination “{name}”?', '“{name}” PACS hedefi silinsin mi?', 'PACS-Ziel „{name}“ löschen?'],
+  destinationDeleted: ['PACS destination “{name}” deleted.', '“{name}” PACS hedefi silindi.', 'Das PACS-Ziel „{name}“ wurde gelöscht.'],
+  destinationDeleteError: ['Could not delete the destination.{details}', 'Hedef silinemedi.{details}', 'Das Ziel konnte nicht gelöscht werden.{details}'],
+  invalidDestination: ['Check the destination fields and try again.', 'Hedef alanlarını kontrol edip tekrar deneyin.', 'Prüfen Sie die Zielfelder und versuchen Sie es erneut.'],
+  destinationUpdated: ['PACS destination “{name}” updated.', '“{name}” PACS hedefi güncellendi.', 'Das PACS-Ziel „{name}“ wurde aktualisiert.'],
+  destinationAdded: ['PACS destination “{name}” added.', '“{name}” PACS hedefi eklendi.', 'Das PACS-Ziel „{name}“ wurde hinzugefügt.'],
+  destinationSaveError: ['Could not save the destination.', 'Hedef kaydedilemedi.', 'Das Ziel konnte nicht gespeichert werden.'],
+  close: ['Close', 'Kapat', 'Schließen'],
+  images: ['Images', 'Görüntüler', 'Bilder'],
+  original: ['Original', 'Orijinal', 'Original'],
+  originalImage: ['Original image', 'Orijinal görüntü', 'Originalbild'],
+  drawMask: ['Draw mask', 'Maske çiz', 'Maske zeichnen'],
+  cancelDrawing: ['Cancel drawing', 'Çizimi iptal et', 'Zeichnen abbrechen'],
+  previewMasks: ['Preview with selected masks', 'Seçili maskelerle önizleme', 'Vorschau mit ausgewählten Masken'],
+  maskedImage: ['Image with selected masks', 'Seçili maskelerin gösterildiği görüntü', 'Bild mit ausgewählten Masken'],
+  maskAreas: ['Mask areas', 'Maske alanları', 'Maskenbereiche'],
+  activityLog: ['Activity log', 'İşlem günlüğü', 'Aktivitätsprotokoll'],
+  rejectJob: ['Reject job', 'İşi reddet', 'Auftrag ablehnen'],
+  applyMasks: ['Apply selected masks', 'Seçili maskeleri uygula', 'Ausgewählte Masken anwenden'],
+  finishWithoutMasks: ['Finish without applying', 'Maske uygulamadan bitir', 'Ohne Maskierung abschließen'],
+  drawInstructions: ['Drag a rectangle around the text on the original image.', 'Orijinal görüntüde metnin etrafına bir dikdörtgen çizin.', 'Ziehen Sie ein Rechteck um den Text im Originalbild.'],
+  readOnlyInstructions: ['View the stored mask decisions and activity for this job.', 'Bu işe ait kayıtlı maske kararlarını ve işlem geçmişini görüntüleyin.', 'Gespeicherte Maskierungsentscheidungen und Aktivitäten dieses Auftrags anzeigen.'],
+  reviewInstructions: ['Select “Mask this area” to hide text in the preview. Draw a mask if an area is missing.', 'Önizlemede metni gizlemek için “Bu alanı maskele” seçeneğini işaretleyin. Eksik bir alan varsa maske çizin.', 'Wählen Sie „Diesen Bereich maskieren“, um Text in der Vorschau auszublenden. Zeichnen Sie bei Bedarf eine Maske.'],
+  loadingAreas: ['Loading mask areas…', 'Maske alanları yükleniyor…', 'Maskenbereiche werden geladen…'],
+  loadAreasError: ['Could not load mask areas. Close and reopen the job to retry.', 'Maske alanları yüklenemedi. Tekrar denemek için işi kapatıp açın.', 'Maskenbereiche konnten nicht geladen werden. Schließen Sie den Auftrag und öffnen Sie ihn erneut.'],
+  jobDetails: ['Job details', 'İş ayrıntıları', 'Auftragsdetails'],
+  noMaskAreas: ['No mask areas are available for this job. Open Activity log for details.', 'Bu iş için maske alanı yok. Ayrıntılar için işlem günlüğünü açın.', 'Für diesen Auftrag sind keine Maskenbereiche verfügbar. Weitere Informationen finden Sie im Aktivitätsprotokoll.'],
+  imageNumber: ['Image {n}', 'Görüntü {n}', 'Bild {n}'],
+  selectedAreas: ['{selected} of {total} selected', '{total} alandan {selected} tanesi seçildi', '{selected} von {total} ausgewählt'],
+  allSelectedAreas: ['{selected} of {total} areas selected across all images', 'Tüm görüntülerdeki {total} alandan {selected} tanesi seçildi', '{selected} von {total} Bereichen über alle Bilder ausgewählt'],
+  loadingImage: ['Loading image…', 'Görüntü yükleniyor…', 'Bild wird geladen…'],
+  loadImageError: ['Could not load this image. Choose another image or reopen the job to retry.', 'Bu görüntü yüklenemedi. Başka bir görüntü seçin veya işi yeniden açın.', 'Dieses Bild konnte nicht geladen werden. Wählen Sie ein anderes Bild oder öffnen Sie den Auftrag erneut.'],
+  manualMask: ['Manual mask', 'Manuel maske', 'Manuelle Maske'],
+  detectedArea: ['Detected area', 'Tespit edilen alan', 'Erkannter Bereich'],
+  centerArea: ['Text in the central area', 'Merkez alandaki metin', 'Text im zentralen Bereich'],
+  edgeArea: ['Text near the image edge', 'Görüntü kenarına yakın metin', 'Text am Bildrand'],
+  topArea: ['Fixed area at the top', 'Üstteki sabit alan', 'Fester Bereich oben'],
+  bottomArea: ['Fixed area at the bottom', 'Alttaki sabit alan', 'Fester Bereich unten'],
+  leftArea: ['Fixed area on the left', 'Soldaki sabit alan', 'Fester Bereich links'],
+  rightArea: ['Fixed area on the right', 'Sağdaki sabit alan', 'Fester Bereich rechts'],
+  mergedArea: ['Combined area', 'Birleştirilmiş alan', 'Zusammengefasster Bereich'],
+  confidence: ['{percent}% confidence', '%{percent} güven', '{percent} % Konfidenz'],
+  drawnByOperator: ['Drawn by operator', 'Operatör tarafından çizildi', 'Manuell gezeichnet'],
+  applied: ['Applied', 'Uygulandı', 'Angewendet'],
+  selected: ['Selected', 'Seçildi', 'Ausgewählt'],
+  skipped: ['Skipped', 'Atlandı', 'Übersprungen'],
+  maskThisArea: ['Mask this area', 'Bu alanı maskele', 'Diesen Bereich maskieren'],
+  maskAreaName: ['Mask this area ({name})', 'Bu alanı maskele ({name})', 'Diesen Bereich maskieren ({name})'],
+  remove: ['Remove', 'Kaldır', 'Entfernen'],
+  largerMask: ['Draw a larger rectangle to add a mask.', 'Maske eklemek için daha büyük bir dikdörtgen çizin.', 'Zeichnen Sie ein größeres Rechteck, um eine Maske hinzuzufügen.'],
+  manualMaskAdded: ['Manual mask added.', 'Manuel maske eklendi.', 'Die manuelle Maske wurde hinzugefügt.'],
+  manualMaskSaveError: ['Could not save the manual mask. Draw it again to retry.', 'Manuel maske kaydedilemedi. Tekrar denemek için maskeyi yeniden çizin.', 'Die manuelle Maske konnte nicht gespeichert werden. Zeichnen Sie sie erneut.'],
+  removeMaskConfirm: ['Remove this manually drawn mask?', 'Elle çizilen bu maske kaldırılsın mı?', 'Diese manuell gezeichnete Maske entfernen?'],
+  manualMaskRemoved: ['Manual mask removed.', 'Manuel maske kaldırıldı.', 'Die manuelle Maske wurde entfernt.'],
+  manualMaskRemoveError: ['Could not remove the manual mask.', 'Manuel maske kaldırılamadı.', 'Die manuelle Maske konnte nicht entfernt werden.'],
+  loadingActivity: ['Loading activity…', 'İşlem günlüğü yükleniyor…', 'Aktivitäten werden geladen…'],
+  noActivity: ['No activity recorded for this job.', 'Bu iş için kayıtlı işlem yok.', 'Für diesen Auftrag wurden keine Aktivitäten erfasst.'],
+  activityError: ['Could not load activity. Reopen the log to retry.', 'İşlem günlüğü yüklenemedi. Tekrar denemek için günlüğü yeniden açın.', 'Aktivitäten konnten nicht geladen werden. Öffnen Sie das Protokoll erneut.'],
+  eventCreated: ['Job created', 'İş oluşturuldu', 'Auftrag erstellt'],
+  eventStarted: ['Processing started', 'İşleme başladı', 'Verarbeitung gestartet'],
+  eventRunning: ['Masking started', 'Maskeleme başladı', 'Maskierung gestartet'],
+  eventReview: ['Ready for review', 'İncelemeye hazır', 'Bereit zur Prüfung'],
+  eventApproved: ['Masks confirmed', 'Maskeler onaylandı', 'Masken bestätigt'],
+  eventCompleted: ['Job completed', 'İş tamamlandı', 'Auftrag abgeschlossen'],
+  eventFailed: ['Job failed', 'İş başarısız oldu', 'Auftrag fehlgeschlagen'],
+  eventRejected: ['Job rejected', 'İş reddedildi', 'Auftrag abgelehnt'],
+  eventQueued: ['Job queued', 'İş kuyruğa alındı', 'Auftrag eingereiht'],
+  eventMaskAdded: ['Manual mask added', 'Manuel maske eklendi', 'Manuelle Maske hinzugefügt'],
+  eventMaskRemoved: ['Manual mask removed', 'Manuel maske kaldırıldı', 'Manuelle Maske entfernt'],
+  eventValidationFailed: ['Validation failed', 'Doğrulama başarısız oldu', 'Validierung fehlgeschlagen'],
+  eventValidationWarning: ['Validation warning', 'Doğrulama uyarısı', 'Validierungswarnung'],
+  eventSendRequested: ['PACS transmission requested', 'PACS’a gönderim istendi', 'PACS-Übertragung angefordert'],
+  eventDetails: ['Event details', 'Olay ayrıntıları', 'Ereignisdetails'],
+  system: ['System', 'Sistem', 'System'],
+  operator: ['Operator', 'Operatör', 'Bedienperson'],
+  saving: ['Saving…', 'Kaydediliyor…', 'Wird gespeichert…'],
+  reviewSaved: ['Review saved. Follow the job in the queue.', 'İnceleme kaydedildi. İşi kuyruktan takip edin.', 'Prüfung gespeichert. Verfolgen Sie den Auftrag in der Warteschlange.'],
+  reviewSaveError: ['Could not save the review. Your mask choices are still available.', 'İnceleme kaydedilemedi. Maske seçimleriniz korundu.', 'Die Prüfung konnte nicht gespeichert werden. Ihre Maskenauswahl bleibt erhalten.'],
+  rejectJobConfirm: ['Reject this masking job?', 'Bu maskeleme işi reddedilsin mi?', 'Diesen Maskierungsauftrag ablehnen?'],
+  jobRejected: ['Masking job rejected.', 'Maskeleme işi reddedildi.', 'Der Maskierungsauftrag wurde abgelehnt.'],
+  rejectJobError: ['Could not reject the masking job.', 'Maskeleme işi reddedilemedi.', 'Der Maskierungsauftrag konnte nicht abgelehnt werden.'],
+  destination: ['Destination', 'Hedef', 'Ziel'],
+  oneTimeDestination: ['One-time destination', 'Tek seferlik hedef', 'Einmaliges Ziel'],
+  chooseDestination: ['Choose a destination', 'Bir hedef seçin', 'Wählen Sie ein Ziel'],
+  useOneTime: ['Use a one-time destination', 'Tek seferlik hedef kullan', 'Einmaliges Ziel verwenden'],
+  cancel: ['Cancel', 'İptal', 'Abbrechen'],
+  send: ['Send', 'Gönder', 'Senden'],
+  sending: ['Sending…', 'Gönderiliyor…', 'Wird gesendet…'],
+  sendRequested: ['Orthanc started the PACS transmission.', 'Orthanc, PACS’a gönderimi başlattı.', 'Orthanc hat die PACS-Übertragung gestartet.'],
+  sendError: ['Could not start the PACS transmission.{details}', 'PACS’a gönderim başlatılamadı.{details}', 'Die PACS-Übertragung konnte nicht gestartet werden.{details}'],
+  helpIntro: ['Run a masking job, review the result, and export or send the masked copies.', 'Bir maskeleme işi başlatın, sonucu inceleyin ve maskelenmiş kopyaları dışa aktarın veya gönderin.', 'Starten Sie einen Maskierungsauftrag, prüfen Sie das Ergebnis und exportieren oder versenden Sie die maskierten Kopien.'],
+  helpWorkflow: ['Masking workflow', 'Maskeleme iş akışı', 'Ablauf der Maskierung'],
+  helpFind: ['Open Find studies, choose one or more studies from Orthanc, and select a masking profile. Choose review mode to check the proposed masks before applying them, or choose automatic masking to apply them without operator review.', 'Tetkik ara bölümünde Orthanc’tan bir veya daha fazla tetkik ve bir maskeleme profili seçin. Maskeleri uygulamadan önce kontrol etmek için inceleme modunu, operatör incelemesi olmadan uygulamak için otomatik maskelemeyi seçin.', 'Öffnen Sie „Studien suchen“, wählen Sie eine oder mehrere Studien aus Orthanc und ein Maskierungsprofil. Im Prüfmodus kontrollieren Sie die vorgeschlagenen Masken vor der Anwendung. Bei der automatischen Maskierung entfällt die manuelle Prüfung.'],
+  helpReview: ['In Jobs, open a job that needs review. Compare each original with the preview, select or clear proposed areas, and draw any missing masks. Apply your selections to a derived copy. The source DICOM remains in Orthanc.', 'İşler bölümünde inceleme bekleyen bir işi açın. Her orijinal görüntüyü önizlemeyle karşılaştırın, önerilen alanları seçin veya seçimlerini kaldırın ve eksik maskeleri çizin. Seçimlerinizi türetilmiş kopyaya uygulayın. Kaynak DICOM Orthanc’ta korunur.', 'Öffnen Sie unter „Aufträge“ einen Auftrag, der geprüft werden muss. Vergleichen Sie jedes Original mit der Vorschau, wählen Sie vorgeschlagene Bereiche aus oder ab und zeichnen Sie fehlende Masken. Die Auswahl wird auf eine abgeleitete Kopie angewendet. Die ursprüngliche DICOM-Datei bleibt in Orthanc erhalten.'],
+  helpOutput: ['From a completed job, download a DICOM or JPEG ZIP, or send DICOM output to a saved or one-time PACS destination.', 'Tamamlanan bir işten DICOM veya JPEG ZIP indirin ya da DICOM çıktısını kayıtlı veya tek seferlik bir PACS hedefine gönderin.', 'Laden Sie bei einem abgeschlossenen Auftrag ein DICOM- oder JPEG-ZIP herunter oder senden Sie die DICOM-Ausgabe an ein gespeichertes oder einmaliges PACS-Ziel.'],
+  helpOrthanc: ['Orthanc integration', 'Orthanc entegrasyonu', 'Orthanc-Integration'],
+  helpOrthancBody: ['PACS Perde uses the Orthanc REST API to find studies, load previews, and manage PACS destinations. Orthanc Pixels Masker applies the selected pixel masks to derived DICOM output. In PACS settings, use the sender details to configure the receiving PACS.', 'PACS Perde, tetkikleri bulmak, önizlemeleri yüklemek ve PACS hedeflerini yönetmek için Orthanc REST API’sini kullanır. Orthanc Pixels Masker, seçili piksel maskelerini türetilmiş DICOM çıktısına uygular. Alıcı PACS’ı yapılandırmak için PACS ayarlarındaki gönderici bilgilerini kullanın.', 'PACS Perde nutzt die REST-API von Orthanc, um Studien zu suchen, Vorschauen zu laden und PACS-Ziele zu verwalten. Orthanc Pixels Masker wendet die ausgewählten Pixelmasken auf die abgeleitete DICOM-Ausgabe an. Nutzen Sie die Absenderdaten in den PACS-Einstellungen, um das empfangende PACS einzurichten.'],
+  helpModalities: ['Validated modalities', 'Doğrulanan modaliteler', 'Validierte Modalitäten'],
+  helpLiveModalities: ['A live Orthanc integration test verified CPU OCR and review for single-frame ultrasound (US). The multi-frame mammography (MG) test exercised previews and OCR.', 'Canlı Orthanc entegrasyon testinde tek kareli ultrason (US) için CPU üzerinde OCR ve inceleme doğrulandı. Çok kareli mamografi (MG) örneklerinde önizleme ve OCR test edildi.', 'Bei einem Integrationstest mit einem laufenden Orthanc-Server wurden CPU-OCR und Prüfung für Einzelbild-Ultraschall (US) verifiziert. Bei den Mehrbild-Mammografiebeispielen (MG) wurden Vorschau und OCR geprüft.'],
+  helpSyntheticModalities: ['Synthetic single-frame files for CR, CT, DX, MG, MR, NM, PT, RF, SC, US, and XA passed tests for previews, OCR, masking, and DICOM and JPEG exports on a separate Orthanc server.', 'CR, CT, DX, MG, MR, NM, PT, RF, SC, US ve XA için sentetik tek kareli dosyalar ayrı bir Orthanc sunucusunda önizleme, OCR, maskeleme ve DICOM ile JPEG dışa aktarma testlerinden geçti.', 'Synthetische Einzelbilddateien für CR, CT, DX, MG, MR, NM, PT, RF, SC, US und XA bestanden auf einem separaten Orthanc-Server die Tests für Vorschau, OCR, Maskierung und Export als DICOM und JPEG.'],
+  helpFrameLimit: ['Review shows a preview per DICOM instance. Masking and export require single-frame instances.', 'İncelemede her DICOM örneği için bir önizleme gösterilir. Maskeleme ve dışa aktarma tek kareli DICOM örnekleri gerektirir.', 'Die Prüfung zeigt eine Vorschau pro DICOM-Instanz. Maskierung und Export setzen Einzelbildinstanzen voraus.'],
+  helpModalityCondition: ['Support depends on Orthanc decoding the preview and Pixels Masker producing a usable derived DICOM file for your scanner and transfer syntax.', 'Destek, Orthanc’ın önizlemeyi çözebilmesine ve Pixels Masker’ın cihazınız ve aktarım sözdiziminiz için kullanılabilir türetilmiş bir DICOM dosyası üretebilmesine bağlıdır.', 'Die Unterstützung hängt davon ab, ob Orthanc die Vorschau dekodieren und Pixels Masker für Ihr Gerät und Ihre Transfersyntax eine verwendbare abgeleitete DICOM-Datei erzeugen kann.'],
+  helpCompute: ['OCR compute modes', 'OCR çalışma modları', 'OCR-Betriebsarten'],
+  helpComputeAuto: ['Production defaults to auto. Before OCR, it checks the available NVIDIA GPU memory (VRAM) and adjusts the recognition batch size. It uses the CPU when CUDA is unavailable, memory is low, or OCR encounters a recoverable GPU error.', 'Üretimde varsayılan mod auto’dur. OCR öncesinde boş NVIDIA GPU belleğini (VRAM) kontrol eder ve tanıma toplu işlem boyutunu ayarlar. CUDA kullanılamadığında, bellek yetersiz olduğunda veya OCR işlemi giderilebilir bir GPU hatasıyla karşılaştığında CPU ile çalışır.', 'In der Produktion ist auto voreingestellt. Vor der OCR prüft der Modus den freien NVIDIA-Grafikspeicher (VRAM) und passt die Stapelgröße für die Texterkennung an. Die CPU kommt zum Einsatz, wenn CUDA fehlt, der Speicher knapp ist oder bei der OCR ein behebbarer GPU-Fehler auftritt.'],
+  helpComputeCpu: ['Use cpu for development to run OCR on the CPU. Set PACS_COMPUTE_MODE to cpu or auto before starting the service, or set COMPUTE_MODE in config.json.', 'Geliştirme sırasında OCR’ı CPU üzerinde çalıştırmak için cpu modunu kullanın. Hizmeti başlatmadan önce PACS_COMPUTE_MODE değerini cpu veya auto olarak ayarlayın ya da config.json dosyasında COMPUTE_MODE değerini belirleyin.', 'Verwenden Sie für die Entwicklung cpu, um OCR auf der CPU auszuführen. Setzen Sie vor dem Start des Dienstes PACS_COMPUTE_MODE auf cpu oder auto oder setzen Sie COMPUTE_MODE in config.json.'],
+  helpAbout: ['About PACS Perde', 'PACS Perde hakkında', 'Über PACS Perde'],
+  developer: ['Developer', 'Geliştirici', 'Entwickler']
+};
+
+const dashboardLanguageKey = 'pacs-perde-language';
+const messageValues = new WeakMap();
+let dashboardLanguage = 'en';
+
+function t(key, values = {}) {
+  const message = dashboardMessages[key]?.[dashboardLanguages.indexOf(dashboardLanguage)] ?? key;
+  return message.replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
+}
+
+function localizedText(element, key, values) {
+  if (key) {
+    element.dataset.i18n = key;
+    messageValues.set(element, values);
+  } else {
+    delete element.dataset.i18n;
+    messageValues.delete(element);
+  }
+  element.textContent = key ? t(key, values) : '';
+}
+
+function setDashboardLanguage(language) {
+  dashboardLanguage = dashboardLanguages.includes(language) ? language : 'en';
+  document.documentElement.lang = dashboardLanguage;
+  document.title = t('title');
+  document.getElementById('language-select').value = dashboardLanguage;
+  document.querySelectorAll('[data-i18n]').forEach(element => {
+    element.textContent = t(element.dataset.i18n, messageValues.get(element));
+  });
+  for (const attribute of ['aria-label', 'alt', 'placeholder', 'title']) {
+    document.querySelectorAll(`[data-i18n-${attribute}]`).forEach(element => {
+      element.setAttribute(attribute, t(element.getAttribute(`data-i18n-${attribute}`)));
+    });
+  }
+}
+
+function readDashboardLanguage() {
+  try {
+    return localStorage.getItem(dashboardLanguageKey);
+  } catch {
+    return 'en';
+  }
+}
+
+function saveDashboardLanguage() {
+  try {
+    localStorage.setItem(dashboardLanguageKey, dashboardLanguage);
+  } catch {
+    // Language switching still works when browser storage is disabled.
+  }
+}

@@ -1,0 +1,14 @@
+services:
+  pacs-perde:
+    build:
+      context: .
+      args:
+        TORCH_BACKEND: cu128
+        REQUIREMENTS_VARIANT: cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

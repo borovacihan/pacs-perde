@@ -1,0 +1,2957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PACS Perde · Masking workspace</title>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Bootstrap Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  
+  <style>
+    :root {
+      --bg-dark: #0a0c10;
+      --bg-card: rgba(22, 28, 38, 0.65);
+      --bg-card-hover: rgba(30, 38, 51, 0.8);
+      --border-color: rgba(255, 255, 255, 0.08);
+      --border-focus: rgba(99, 102, 241, 0.4);
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+      --primary: #898bff;
+      --primary-glow: rgba(99, 102, 241, 0.25);
+      --primary-hover: #676af0;
+      --success: #10b981;
+      --success-glow: rgba(16, 185, 129, 0.2);
+      --danger: #ef4444;
+      --danger-glow: rgba(239, 68, 68, 0.2);
+      --warning: #f59e0b;
+      --warning-glow: rgba(245, 158, 11, 0.2);
+      --info: #06b6d4;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-dark);
+      background-image: 
+        radial-gradient(at 10% 20%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
+        radial-gradient(at 90% 80%, rgba(6, 182, 212, 0.1) 0px, transparent 50%);
+      background-attachment: fixed;
+      color: var(--text-main);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, h4, h5, h6 {
+      font-family: 'Outfit', sans-serif;
+      font-weight: 600;
+    }
+
+    /* Layout */
+    .app-container {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 2rem;
+    }
+
+    /* Premium Header */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .brand i {
+      font-size: 2.25rem;
+      background: linear-gradient(135deg, var(--primary), var(--info));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 10px var(--primary-glow));
+    }
+
+    .brand-text h1 {
+      font-size: 1.75rem;
+      letter-spacing: -0.025em;
+      background: linear-gradient(to right, #ffffff, #d1d5db);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand-text p {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .system-status {
+      display: flex;
+      gap: 1rem;
+      font-size: 0.85rem;
+    }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 0.75rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 9999px;
+      backdrop-filter: blur(12px);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--text-muted);
+      display: inline-block;
+    }
+
+    .status-dot.online {
+      background-color: var(--success);
+      box-shadow: 0 0 8px var(--success);
+    }
+
+    .status-dot.offline {
+      background-color: var(--danger);
+      box-shadow: 0 0 8px var(--danger);
+    }
+
+    /* Navigation Tabs */
+    .nav-tabs {
+      display: flex;
+      gap: 0.75rem;
+      margin-bottom: 2rem;
+      background: rgba(22, 28, 38, 0.4);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 0.4rem;
+      backdrop-filter: blur(12px);
+      width: fit-content;
+    }
+
+    .nav-tab {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 0.75rem 1.5rem;
+      font-size: 0.95rem;
+      font-weight: 500;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      font-family: inherit;
+    }
+
+    .nav-tab:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .nav-tab.active {
+      color: #fff;
+      background: var(--primary);
+      box-shadow: 0 4px 14px var(--primary-glow);
+    }
+
+    /* Tab Content visibility */
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+      animation: tabFadeIn 0.35s ease;
+    }
+
+    @keyframes tabFadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Grid Stats */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      backdrop-filter: blur(12px);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .stat-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(255,255,255,0.15);
+      box-shadow: 0 10px 20px -10px rgba(0,0,0,0.5);
+    }
+
+    .stat-info h3 {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.5rem;
+    }
+
+    .stat-info p {
+      font-size: 2rem;
+      font-weight: 700;
+      font-family: 'Outfit', sans-serif;
+    }
+
+    .stat-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .stat-card.primary .stat-icon { color: var(--primary); background: rgba(99, 102, 241, 0.1); }
+    .stat-card.success .stat-icon { color: var(--success); background: rgba(16, 185, 129, 0.1); }
+    .stat-card.warning .stat-icon { color: var(--warning); background: rgba(245, 158, 11, 0.1); }
+    .stat-card.danger .stat-icon { color: var(--danger); background: rgba(239, 68, 68, 0.1); }
+
+    /* Main Grid & Split Layouts */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 2rem;
+    }
+
+    .split-layout {
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      gap: 2rem;
+      align-items: start;
+    }
+
+    @media (max-width: 1100px) {
+      .split-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Glass Card Panel */
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      padding: 2rem;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+
+    .panel-title {
+      font-size: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    /* Form Controls */
+    .form-group {
+      margin-bottom: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .form-group label {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .form-control {
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 0.75rem 1rem;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.9rem;
+      outline: none;
+      transition: all 0.2s ease;
+    }
+
+    .form-control:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary-glow);
+    }
+
+    select.form-control {
+      cursor: pointer;
+    }
+
+    select.form-control option {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+    }
+
+    /* Search Filters Row */
+    .search-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      align-items: flex-end;
+      position: relative;
+      z-index: 20;
+    }
+
+    .search-row .form-group {
+      flex: 1;
+      min-width: 220px;
+      margin-bottom: 0;
+      position: relative;
+      z-index: 21;
+    }
+
+    .search-row .form-control {
+      position: relative;
+      z-index: 22;
+      pointer-events: auto;
+    }
+
+    /* Checkbox Components */
+    .checkbox-container {
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+    }
+
+    .checkbox-container input {
+      position: absolute;
+      opacity: 0;
+      cursor: pointer;
+      height: 0;
+      width: 0;
+    }
+
+    .checkmark {
+      height: 20px;
+      width: 20px;
+      background-color: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      margin-right: 0.25rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+    }
+
+    .checkbox-container:hover input ~ .checkmark {
+      background-color: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .checkbox-container input:checked ~ .checkmark {
+      background-color: var(--primary);
+      border-color: var(--primary);
+      box-shadow: 0 0 8px var(--primary-glow);
+    }
+
+    .checkmark:after {
+      content: "";
+      display: none;
+      width: 5px;
+      height: 10px;
+      border: solid white;
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+      margin-bottom: 2px;
+    }
+
+    .checkbox-container input:checked ~ .checkmark:after {
+      display: block;
+    }
+
+    /* Button Styling */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.65rem 1.25rem;
+      border-radius: 10px;
+      font-weight: 500;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      border: 1px solid transparent;
+      outline: none;
+      font-family: inherit;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background-color: var(--primary);
+      color: white;
+      box-shadow: 0 4px 12px var(--primary-glow);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--primary-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background-color: rgba(255, 255, 255, 0.05);
+      border-color: var(--border-color);
+      color: var(--text-main);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+
+    .btn-success {
+      background-color: var(--success);
+      color: white;
+      box-shadow: 0 4px 12px var(--success-glow);
+    }
+
+    .btn-success:hover:not(:disabled) {
+      background-color: #059669;
+    }
+
+    .btn-danger {
+      background-color: var(--danger);
+      color: white;
+      box-shadow: 0 4px 12px var(--danger-glow);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background-color: #dc2626;
+    }
+
+    .btn-icon {
+      padding: 0.5rem;
+      border-radius: 8px;
+    }
+
+    /* Jobs Table */
+    .table-container {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    th {
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 1rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    td {
+      padding: 1.25rem 1rem;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 0.9rem;
+      color: var(--text-main);
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background-color: rgba(255, 255, 255, 0.02);
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.25rem 0.65rem;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.025em;
+    }
+
+    .badge-completed { background: rgba(16, 185, 129, 0.15); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .badge-running { background: rgba(99, 102, 241, 0.15); color: var(--primary); border: 1px solid rgba(99, 102, 241, 0.3); }
+    .badge-queued { background: rgba(6, 182, 212, 0.15); color: var(--info); border: 1px solid rgba(6, 182, 212, 0.3); }
+    .badge-review { background: rgba(245, 158, 11, 0.15); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.3); }
+    .badge-failed { background: rgba(239, 68, 68, 0.15); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.3); }
+
+    /* Progress bar */
+    .progress-bar-container {
+      width: 100px;
+      height: 6px;
+      background-color: rgba(255, 255, 255, 0.05);
+      border-radius: 999px;
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 0.5rem;
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(to right, var(--primary), var(--info));
+      border-radius: 999px;
+    }
+
+    /* Modal / Panel Details overlay */
+    .modal-backdrop {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(8px);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .modal-backdrop.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-content {
+      background: #0d1117;
+      border: 1px solid var(--border-color);
+      border-radius: 24px;
+      width: 95%;
+      max-width: 1400px;
+      height: 90vh;
+      display: flex;
+      flex-direction: column;
+      transform: translateY(20px);
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      box-shadow: 0 25px 50px -12px rgba(0,0,0,0.8);
+      overflow: hidden;
+    }
+
+    .modal-backdrop.active .modal-content {
+      transform: translateY(0);
+    }
+
+    .modal-header {
+      padding: 1.5rem 2rem;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-body {
+      flex: 1;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      height: 100%;
+    }
+
+    .modal-footer {
+      padding: 1.5rem 2rem;
+      border-top: 1px solid var(--border-color);
+      display: flex;
+      justify-content: flex-end;
+      gap: 1rem;
+      background-color: #0b0e14;
+    }
+
+    /* Mini Modals (Send to PACS) */
+    .mini-modal-backdrop {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(8px);
+      z-index: 150;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .mini-modal-backdrop.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .mini-modal-content {
+      background: #0d1117;
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      width: 90%;
+      max-width: 500px;
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      box-shadow: 0 20px 40px -10px rgba(0,0,0,0.8);
+      transform: translateY(20px);
+      transition: transform 0.3s ease;
+    }
+
+    .mini-modal-backdrop.active .mini-modal-content {
+      transform: translateY(0);
+    }
+
+    .mini-modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Review Sidebar */
+    .review-sidebar {
+      border-right: 1px solid var(--border-color);
+      background-color: #0b0e14;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    .sidebar-title {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .instance-item {
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid var(--border-color);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .instance-item:hover {
+      background-color: rgba(255, 255, 255, 0.02);
+    }
+
+    .instance-item.active {
+      background-color: rgba(99, 102, 241, 0.08);
+      border-left: 4px solid var(--primary);
+    }
+
+    .instance-meta h4 {
+      font-size: 0.85rem;
+      margin-bottom: 0.25rem;
+      word-break: break-all;
+    }
+
+    .instance-meta p {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .badge-count {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--warning);
+      color: black;
+      font-size: 0.7rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Review Workspace */
+    .review-workspace {
+      display: flex;
+      flex-direction: column;
+      padding: 2rem;
+      overflow-y: auto;
+      gap: 2rem;
+    }
+
+    .review-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+      align-items: start;
+    }
+
+    /* Visualizer Cards */
+    .visualizer-card {
+      background: rgba(255, 255, 255, 0.01);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .visualizer-title {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0.75rem;
+      width: 100%;
+      border-bottom: 1px solid var(--border-color);
+      background: rgba(0,0,0,0.2);
+      text-align: center;
+    }
+
+    .image-container {
+      position: relative;
+      width: 100%;
+      max-height: 500px;
+      min-height: 350px;
+      background: #000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    .image-container img {
+      max-width: 100%;
+      max-height: 500px;
+      width: auto;
+      height: auto;
+      display: block;
+    }
+
+    /* SVG Bbox overlays */
+    .overlay-svg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 0;
+      height: 0;
+      pointer-events: auto;
+      z-index: 10;
+    }
+
+    .bbox-rect {
+      fill: rgba(245, 158, 11, 0.1);
+      stroke: var(--warning);
+      stroke-width: 2;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .bbox-rect:hover {
+      fill: rgba(245, 158, 11, 0.25);
+      stroke-width: 3;
+    }
+
+    .bbox-rect.approved {
+      fill: rgba(16, 185, 129, 0.15);
+      stroke: var(--success);
+    }
+    
+    .bbox-rect.rejected {
+      fill: rgba(239, 68, 68, 0.05);
+      stroke: var(--danger);
+      stroke-dasharray: 4;
+    }
+
+    .bbox-rect.manual {
+      stroke: #fbbf24;
+      stroke-dasharray: 4;
+      fill: rgba(251, 191, 36, 0.15);
+    }
+    .bbox-rect.manual.approved {
+      stroke: #fbbf24;
+      stroke-dasharray: none;
+      fill: rgba(251, 191, 36, 0.20);
+    }
+    .bbox-rect.manual.rejected {
+      stroke: #fbbf24;
+      stroke-dasharray: 2;
+      fill: rgba(251, 191, 36, 0.03);
+      opacity: 0.5;
+    }
+
+    /* Detections List Grid */
+    .detections-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .detection-row {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1rem 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.2s ease;
+    }
+
+    .detection-row:hover {
+      border-color: rgba(255,255,255,0.12);
+    }
+
+    .detection-info {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .det-text {
+      font-family: monospace;
+      font-size: 0.95rem;
+      color: #fff;
+      font-weight: 500;
+      background: #000;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      display: inline-block;
+    }
+
+    .det-details {
+      display: flex;
+      gap: 1rem;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .det-details span i {
+      margin-right: 0.25rem;
+    }
+
+    /* Toggle switches */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 24px;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: var(--text-muted);
+      transition: .3s cubic-bezier(0.4, 0, 0.2, 1);
+      border-radius: 24px;
+    }
+
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: .3s cubic-bezier(0.4, 0, 0.2, 1);
+      border-radius: 50%;
+    }
+
+    input:checked + .slider {
+      background-color: var(--success);
+    }
+
+    input:checked + .slider:before {
+      transform: translateX(20px);
+    }
+
+    /* Audit Event Timeline */
+    .timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      position: relative;
+      padding-left: 1.5rem;
+      margin-top: 1rem;
+    }
+
+    .timeline:before {
+      content: '';
+      position: absolute;
+      left: 5px;
+      top: 5px;
+      bottom: 5px;
+      width: 2px;
+      background-color: var(--border-color);
+    }
+
+    .timeline-item {
+      position: relative;
+    }
+
+    .timeline-dot {
+      position: absolute;
+      left: -20px;
+      top: 4px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      border: 2px solid var(--bg-dark);
+    }
+
+    .timeline-dot.success { background: var(--success); }
+    .timeline-dot.primary { background: var(--primary); }
+    .timeline-dot.warning { background: var(--warning); }
+    .timeline-dot.danger { background: var(--danger); }
+
+    .timeline-content {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .timeline-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+    }
+
+    .timeline-title {
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .timeline-time {
+      color: var(--text-muted);
+    }
+
+    .timeline-payload {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      background-color: rgba(0,0,0,0.2);
+      padding: 0.4rem 0.6rem;
+      border-radius: 6px;
+      font-family: monospace;
+      margin-top: 0.25rem;
+      word-break: break-all;
+    }
+
+    /* Loader */
+    .loader {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 2px solid rgba(255,255,255,0.1);
+      border-radius: 50%;
+      border-top-color: var(--primary);
+      animation: spin 0.8s ease-in-out infinite;
+      vertical-align: middle;
+      margin-right: 0.5rem;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 2rem;
+      right: 2rem;
+      background: #0d1117;
+      border: 1px solid var(--border-color);
+      border-left: 4px solid var(--primary);
+      padding: 1rem 1.5rem;
+      border-radius: 12px;
+      box-shadow: 0 10px 25px -5px rgba(0,0,0,0.5);
+      z-index: 200;
+      transform: translateY(100px);
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .toast.active {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 3rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .empty-state i {
+      font-size: 3rem;
+      opacity: 0.5;
+    }
+    /* Workspace hierarchy and responsive controls */
+    .app-container { padding-top: 1.5rem; }
+    .nav-tabs { margin-bottom: 1.5rem; flex-wrap: wrap; gap: .25rem; }
+    .nav-tab.active, .btn-primary { background: #514bc9; color: white; }
+    .nav-tab.active, .btn-primary, .btn-success, .btn-danger { box-shadow: none; }
+    .panel, .nav-tabs, .status-badge, .stat-card { backdrop-filter: none; }
+    .panel { padding: 1.5rem; min-width: 0; }
+    .panel-header, .page-heading, .job-actions, .selection-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem;
+      flex-wrap: wrap;
+    }
+    .page-heading { margin-bottom: 1.25rem; }
+    .heading-copy { color: var(--text-muted); margin-top: .35rem; line-height: 1.5; font-size: .9rem; }
+    .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1.25rem; }
+    .stat-card { font: inherit; color: var(--text-main); text-align: left; padding: .85rem 1rem; cursor: pointer; }
+    .stat-card[aria-pressed="true"] { border-color: var(--primary); background: rgba(137, 139, 255, .12); }
+    .stat-card strong { display: block; margin-top: .3rem; font-size: 1.35rem; }
+    .job-actions { justify-content: flex-start; gap: .5rem; }
+    .subtle { display: block; color: var(--text-muted); margin-top: .3rem; font-size: .82rem; line-height: 1.45; }
+    .queue-job-id { font-family: monospace; overflow-wrap: anywhere; }
+    .queue-tools summary, .job-actions summary, .inline-details summary { cursor: pointer; }
+    .queue-tools[open] summary, .job-actions details[open] summary { margin-bottom: .5rem; }
+    .job-actions details { min-width: 6.25rem; }
+    .job-actions details .btn { display: flex; margin: .3rem 0; }
+    .queue-tools { color: var(--text-muted); font-size: .87rem; }
+    .job-config { position: sticky; top: 1rem; }
+    .job-config .btn-primary { display: flex; width: 100%; justify-content: center; margin-top: 1rem; }
+    .table-feedback { margin: .6rem 0 .85rem; color: var(--text-muted); font-size: .85rem; }
+    .selection-line { font-size: .88rem; }
+    .study-selected td { background: rgba(137, 139, 255, .08); }
+    .checkbox-container input:focus-visible + .checkmark,
+    :where(button, input, select, summary, a):focus-visible { outline: 2px solid #a5b4fc; outline-offset: 3px; }
+    .link-button { color: #bac3ff; background: none; border: 0; font: inherit; text-decoration: underline; cursor: pointer; }
+    .link-button:disabled { opacity: .55; cursor: default; }
+    .inline-details > summary { font-weight: 600; }
+    .inline-details[open] > summary { margin-bottom: 1rem; }
+    .settings-details { margin-bottom: 1.25rem; }
+    [hidden] { display: none !important; }
+    .modal-backdrop, .mini-modal-backdrop {
+      display: none;
+      border: 0;
+      max-width: none;
+      max-height: none;
+      margin: 0;
+      color: inherit;
+      backdrop-filter: none;
+      opacity: 1;
+      background: rgba(0, 0, 0, .72);
+    }
+    .modal-backdrop[open], .mini-modal-backdrop[open] { display: flex; pointer-events: auto; }
+    .modal-content, .mini-modal-content { transform: none; }
+    .modal-header, .modal-footer { padding: 1rem 1.5rem; gap: .65rem; flex-wrap: wrap; }
+    .modal-body { grid-template-columns: minmax(150px, 215px) minmax(0, 1fr); }
+    .review-workspace { padding: 1rem 1.5rem; gap: 1rem; }
+    .review-split { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1rem; row-gap: 0; }
+    @supports (grid-template-rows: subgrid) {
+      .review-split .visualizer-card {
+        display: grid;
+        grid-row: span 2;
+        grid-template-rows: subgrid;
+      }
+    }
+    .visualizer-title { min-height: 3rem; display: flex; justify-content: space-between; align-items: center; gap: .4rem; }
+    .image-container { min-height: 0; }
+    .image-container img { max-height: min(40vh, 400px); }
+    .preview-overlay { pointer-events: none; }
+    #overlay-svg { touch-action: none; }
+    .toast { inset: auto 2rem 2rem auto; margin: 0; color: var(--text-main); max-width: calc(100vw - 4rem); }
+    .instance-item {
+      font: inherit;
+      width: 100%;
+      text-align: left;
+      color: inherit;
+      background: none;
+      border: 0;
+      border-left: 4px solid transparent;
+      border-bottom: 1px solid var(--border-color);
+      padding: .75rem .85rem;
+    }
+    .instance-item:focus-visible { outline-offset: -3px; }
+    .mask-summary { margin-right: auto; font-size: .88rem; }
+    .mask-summary, .preview-message { color: var(--text-muted); }
+    .preview-message { padding: .9rem; font-size: .88rem; }
+    .detection-row { padding: .65rem .85rem; gap: .65rem; flex-wrap: wrap; }
+    .detections-panel { gap: .5rem; }
+    .mask-choice { display: inline-flex; align-items: center; gap: .55rem; cursor: pointer; }
+    .mask-choice input { accent-color: #898bff; width: 1rem; height: 1rem; }
+    .mini-modal-content { max-height: 94vh; overflow-y: auto; }
+    header { flex-wrap: wrap; gap: 1rem; }
+    .header-controls, .system-status { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+    .language-control { display: flex; gap: .6rem; align-items: center; color: var(--text-muted); font-size: .85rem; }
+    .language-control .form-control { padding: .45rem .65rem; }
+    .help-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .help-copy { color: var(--text-muted); line-height: 1.6; }
+    .help-copy p, .help-copy ol { margin-top: .65rem; }
+    .help-copy ol { padding-inline-start: 1.3rem; }
+    .help-copy li + li { margin-top: .55rem; }
+    .help-copy a { color: #bac3ff; }
+    .help-copy h3 { color: var(--text-main); }
+    @media (max-width: 1100px) { .job-config { position: static; } }
+    @media (max-width: 700px) {
+      .app-container { padding-inline: .75rem; }
+      .nav-tab { padding: .65rem .75rem; }
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .panel { padding: 1rem; }
+      .panel-header { margin-bottom: .75rem; }
+      .table-container th, .table-container td { padding: .65rem; }
+      .modal-content { width: 100%; height: 100%; border-radius: 0; }
+      .modal-body { display: flex; flex-direction: column; }
+      .review-sidebar { flex-shrink: 0; max-height: 6rem; }
+      .review-sidebar .sidebar-title { display: none; }
+      #instances-list-container { display: flex; overflow-x: auto; }
+      .instance-item { min-width: 8.5rem; }
+      .review-workspace, .modal-header, .modal-footer { padding: .75rem; }
+      .review-split { column-gap: .5rem; }
+      .visualizer-title { padding: .45rem; flex-wrap: wrap; }
+      .help-grid { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-container">
+    
+    <!-- Top Header -->
+    <header>
+      <div class="brand">
+        <i class="bi bi-shield-lock-fill"></i>
+        <div class="brand-text">
+          <h1>PACS PERDE</h1>
+          <p data-i18n="subtitle">DICOM masking workspace</p>
+        </div>
+      </div>
+      
+      <div class="header-controls">
+        <div class="system-status">
+          <div class="status-badge" id="api-status">
+            <span class="status-dot"></span>
+            <span data-i18n="apiStatus">API status</span>
+          </div>
+          <div class="status-badge" id="orthanc-status">
+            <span class="status-dot"></span>
+            <span data-i18n="orthancStatus">Orthanc status</span>
+          </div>
+        </div>
+        <label class="language-control" for="language-select">
+          <span data-i18n="language">Language</span>
+          <select class="form-control" id="language-select">
+            <option value="en" lang="en">English</option>
+            <option value="tr" lang="tr">Türkçe</option>
+            <option value="de" lang="de">Deutsch</option>
+          </select>
+        </label>
+      </div>
+    </header>
+
+    <nav class="nav-tabs" aria-label="Workspace" data-i18n-aria-label="workspace">
+      <button class="nav-tab active" type="button" data-page="jobs-tab" aria-controls="jobs-tab" aria-current="page" onclick="switchTab('jobs-tab')"><i class="bi bi-list-task" aria-hidden="true"></i> <span data-i18n="jobs">Jobs</span></button>
+      <button class="nav-tab" type="button" data-page="browser-tab" aria-controls="browser-tab" onclick="switchTab('browser-tab')"><i class="bi bi-search" aria-hidden="true"></i> <span data-i18n="findStudies">Find studies</span></button>
+      <button class="nav-tab" type="button" data-page="config-tab" aria-controls="config-tab" onclick="switchTab('config-tab')"><i class="bi bi-gear" aria-hidden="true"></i> <span data-i18n="pacsSettings">PACS settings</span></button>
+      <button class="nav-tab" type="button" data-page="help-tab" aria-controls="help-tab" onclick="switchTab('help-tab', true)"><i class="bi bi-book" aria-hidden="true"></i> <span data-i18n="help">User guide</span></button>
+    </nav>
+  </div>
+
+  <main class="app-container" id="workspace" style="padding-top:0">
+    <section id="jobs-tab" class="tab-content active" aria-labelledby="jobs-heading">
+      <div class="page-heading">
+        <div>
+          <h2 id="jobs-heading" tabindex="-1" data-i18n="maskingJobs">Masking jobs</h2>
+          <p class="heading-copy" data-i18n="jobsIntro">Review detected areas, track progress, and export masked results.</p>
+        </div>
+        <button class="btn btn-primary" type="button" onclick="switchTab('browser-tab', true)"><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-i18n="newJob">New masking job</span></button>
+      </div>
+
+      <div class="stats-grid" role="group" aria-label="Filter jobs by status" data-i18n-aria-label="filterJobs">
+        <button class="stat-card" data-job-filter="all" aria-pressed="true" onclick="filterJobs('all')"><span><span data-i18n="allJobs">All jobs</span><strong id="stat-total">–</strong></span></button>
+        <button class="stat-card" data-job-filter="review_required" aria-pressed="false" onclick="filterJobs('review_required')"><span><span data-i18n="needsReview">Needs review</span><strong id="stat-review">–</strong></span></button>
+        <button class="stat-card" data-job-filter="completed" aria-pressed="false" onclick="filterJobs('completed')"><span><span data-i18n="completed">Completed</span><strong id="stat-completed">–</strong></span></button>
+        <button class="stat-card" data-job-filter="failed" aria-pressed="false" onclick="filterJobs('failed')"><span><span data-i18n="failed">Failed</span><strong id="stat-failed">–</strong></span></button>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h3 id="job-list-title" class="panel-title" data-i18n="allJobs">All jobs</h3>
+          <div class="job-actions">
+            <button class="btn btn-secondary" id="btn-refresh-jobs" onclick="refreshDashboard({ showToastOnSuccess: true })"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> <span data-i18n="refresh">Refresh</span></button>
+            <details class="queue-tools">
+              <summary data-i18n="queueOptions">Queue options</summary>
+              <button class="btn btn-danger" type="button" onclick="clearJobsQueue()" data-i18n="clearHistory">Clear job history</button>
+            </details>
+          </div>
+        </div>
+        <p class="table-feedback" id="jobs-feedback" role="status"></p>
+        <div class="table-container">
+          <table aria-labelledby="job-list-title">
+            <thead>
+              <tr><th data-i18n="job">Job</th><th data-i18n="status">Status</th><th data-i18n="imagesProcessed">Images processed</th><th data-i18n="created">Created</th><th data-i18n="actions">Actions</th></tr>
+            </thead>
+            <tbody id="jobs-table-body">
+              <tr><td colspan="5"><div class="empty-state" data-i18n="loadingJobs">Loading jobs…</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="browser-tab" class="tab-content" aria-labelledby="studies-heading">
+      <div class="page-heading">
+        <div>
+          <h2 id="studies-heading" tabindex="-1" data-i18n="newJob">New masking job</h2>
+          <p class="heading-copy" data-i18n="studiesIntro">Choose studies and decide whether to review masks before applying them.</p>
+        </div>
+      </div>
+      <div class="split-layout">
+        <div class="panel">
+          <div class="panel-header">
+            <h3 id="studies-list-title" class="panel-title" data-i18n="selectStudies">Select studies</h3>
+            <button class="btn btn-secondary" id="btn-refresh-studies" onclick="loadStudies()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> <span data-i18n="refresh">Refresh</span></button>
+          </div>
+          <div class="form-group">
+            <label for="study-query" data-i18n="searchBy">Search by patient name, patient ID, or study description</label>
+            <input type="search" class="form-control" id="study-query" placeholder="Search studies" data-i18n-placeholder="searchStudies" oninput="filterStudies()">
+          </div>
+          <p class="table-feedback" id="study-results-count" role="status"></p>
+          <div class="table-container">
+            <table aria-labelledby="studies-list-title">
+              <thead>
+                <tr>
+                  <th>
+                    <label class="checkbox-container">
+                      <input type="checkbox" id="select-all-studies" aria-label="Select all matching studies" data-i18n-aria-label="selectAllStudies" onchange="toggleSelectAllStudies(this.checked)" disabled>
+                      <span class="checkmark"></span>
+                    </label>
+                  </th>
+                  <th data-i18n="patient">Patient</th><th data-i18n="study">Study</th><th data-i18n="series">Series</th>
+                </tr>
+              </thead>
+              <tbody id="studies-table-body">
+                <tr><td colspan="4"><div class="empty-state" data-i18n="loadingStudies">Loading studies from PACS…</div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel job-config">
+          <h3 class="panel-title" data-i18n="maskingOptions">Masking options</h3>
+          <div class="form-group" style="margin-top:1rem">
+            <label for="mode-select" data-i18n="howApply">How should masks be applied?</label>
+            <select class="form-control" id="mode-select" aria-describedby="mode-description" onchange="updateModeDescription()">
+              <option value="review" data-i18n="beforeApplying">Review before applying</option>
+              <option value="auto" data-i18n="applyAutomatically">Apply automatically</option>
+            </select>
+            <p class="subtle" id="mode-description" data-i18n="reviewModeDescription">Check the detected areas and choose which ones to mask.</p>
+          </div>
+          <details class="inline-details">
+            <summary><span data-i18n="maskingProfile">Masking profile</span> <span class="subtle" id="profile-summary" data-i18n="loading">Loading…</span></summary>
+            <div class="form-group">
+              <label for="profile-select" data-i18n="profile">Profile</label>
+              <select class="form-control" id="profile-select" onchange="updateSelectedCount()" aria-describedby="profile-feedback"></select>
+              <p class="subtle" id="profile-feedback" role="status"></p>
+            </div>
+          </details>
+          <div class="selection-line" style="margin-top:1rem">
+            <span id="selected-studies-count" role="status">0 studies selected</span>
+            <button class="link-button" id="clear-selection" type="button" onclick="clearStudySelection()" disabled data-i18n="clearSelection">Clear selection</button>
+          </div>
+          <button class="btn btn-primary" id="btn-start-masking" onclick="startMaskingJob()" disabled data-i18n="startReview">Start review job</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="config-tab" class="tab-content" aria-labelledby="pacs-heading">
+      <div class="page-heading">
+        <div>
+          <h2 id="pacs-heading" tabindex="-1" data-i18n="pacsSettings">PACS settings</h2>
+          <p class="heading-copy" data-i18n="pacsIntro">Manage destinations for sending masked DICOM files.</p>
+        </div>
+      </div>
+      <details class="panel inline-details settings-details" id="pacs-sender" ontoggle="if (this.open) loadLocalInfo()">
+        <summary data-i18n="senderDetails">Sender connection details</summary>
+
+        <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1.5rem; line-height: 1.5;" data-i18n="senderDescription">
+          To receive DICOM files forwarded from this application, configure your target/destination PACS node to accept incoming DICOM store requests from the parameters below.
+        </p>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.5rem;">
+          <div style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 12px; border: 1px solid var(--border-color);">
+            <div style="font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.25rem;" data-i18n="localAet">Local AE Title (AET)</div>
+            <div id="local-aet" style="font-size: 1.2rem; font-weight: 700; font-family: monospace; color: #fff;" data-i18n="retrieving">Retrieving...</div>
+          </div>
+          <div style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 12px; border: 1px solid var(--border-color);">
+            <div style="font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.25rem;" data-i18n="localPort">Local DICOM Port</div>
+            <div id="local-port" style="font-size: 1.2rem; font-weight: 700; font-family: monospace; color: #fff;" data-i18n="retrieving">Retrieving...</div>
+          </div>
+          <div style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 12px; border: 1px solid var(--border-color);">
+            <div style="font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.25rem;" data-i18n="hostIps">Host IP Address(es)</div>
+            <div id="local-ips" style="font-size: 1.1rem; font-weight: 700; font-family: monospace; color: #fff; word-break: break-all;" data-i18n="retrieving">Retrieving...</div>
+          </div>
+          <div style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 12px; border: 1px solid var(--border-color);">
+            <div style="font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.25rem;" data-i18n="hostname">System Hostname</div>
+            <div id="local-hostname" style="font-size: 1.1rem; font-weight: 700; font-family: monospace; color: #fff; word-break: break-all;" data-i18n="retrieving">Retrieving...</div>
+          </div>
+        </div>
+      </details>
+
+      <div class="split-layout">
+        <!-- Registered Modalities List -->
+        <div class="panel">
+          <div class="panel-header">
+            <h3 class="panel-title"><i class="bi bi-hdd-network"></i> <span data-i18n="savedDestinations">Saved destinations</span></h3>
+            <button class="btn btn-secondary btn-icon" onclick="loadModalities()" aria-label="Refresh destinations" data-i18n-aria-label="refreshDestinations"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button>
+          </div>
+          
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th data-i18n="name">Name</th>
+                  <th data-i18n="aet">AE Title (AET)</th>
+                  <th data-i18n="hostIp">Host / IP</th>
+                  <th data-i18n="port">Port</th>
+                  <th data-i18n="status">Status</th>
+                  <th data-i18n="actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="modalities-table-body">
+                <tr>
+                  <td colspan="6" class="empty-state">
+                    <div class="loader"></div>
+                    <span data-i18n="loadingDestinations">Fetching modalities...</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        
+        <!-- Registration Form (Sidebar) -->
+        <div class="panel">
+          <h3 class="panel-title" id="form-title" style="margin-bottom: 1.5rem; justify-content: center;"><i class="bi bi-plus-circle"></i> <span data-i18n="addDestination">Add a destination</span></h3>
+          
+          <form id="modality-form" onsubmit="registerModality(event)">
+            <div class="form-group">
+              <label for="mod-name" data-i18n="modalityName">Modality Name (Identifier)</label>
+              <input type="text" class="form-control" id="mod-name" placeholder="e.g. HOSP_PACS" data-i18n-placeholder="exampleDestination" required>
+            </div>
+            
+            <div class="form-group">
+              <label for="mod-aet" data-i18n="aet">AE Title (AET)</label>
+              <input type="text" class="form-control" id="mod-aet" placeholder="e.g. CENTRALPACS" data-i18n-placeholder="exampleAet" required>
+            </div>
+            
+            <div class="form-group">
+              <label for="mod-host" data-i18n="hostOrName">Host IP / Hostname</label>
+              <input type="text" class="form-control" id="mod-host" placeholder="e.g. 192.168.1.50" data-i18n-placeholder="exampleHost" required>
+            </div>
+            
+            <div class="form-group" style="margin-bottom: 2rem;">
+              <label for="mod-port" data-i18n="portNumber">Port Number</label>
+              <input type="number" class="form-control" id="mod-port" placeholder="e.g. 104" data-i18n-placeholder="examplePort" min="1" max="65535" required>
+            </div>
+            
+            <div style="display:flex; flex-direction:column; gap:0.75rem;">
+              <button class="btn btn-primary" id="btn-register-modality" type="submit" style="width: 100%; justify-content: center; padding: 0.85rem;">
+                <i class="bi bi-save-fill"></i> <span data-i18n="saveDestination">Save destination</span>
+              </button>
+              <button class="btn btn-secondary" id="btn-cancel-edit" type="button" style="width: 100%; justify-content: center; padding: 0.85rem; display: none;" onclick="cancelEditModality()" data-i18n="cancelEdit">
+                Cancel Edit
+              </button>
+            </div>
+          </form>
+        </div>
+        
+      </div>
+    </section>
+    <section id="help-tab" class="tab-content" aria-labelledby="help-heading">
+      <div class="page-heading">
+        <div>
+          <h2 id="help-heading" tabindex="-1" data-i18n="help">User guide</h2>
+          <p class="heading-copy" data-i18n="helpIntro"></p>
+        </div>
+      </div>
+      <div class="help-grid">
+        <article class="panel help-copy">
+          <h3 data-i18n="helpWorkflow">Masking workflow</h3>
+          <ol>
+            <li data-i18n="helpFind"></li>
+            <li data-i18n="helpReview"></li>
+            <li data-i18n="helpOutput"></li>
+          </ol>
+        </article>
+        <article class="panel help-copy">
+          <h3 data-i18n="helpOrthanc">Orthanc integration</h3>
+          <p data-i18n="helpOrthancBody"></p>
+          <h3 style="margin-top:1rem" data-i18n="helpModalities">Validated modalities</h3>
+          <p data-i18n="helpLiveModalities"></p>
+          <p data-i18n="helpSyntheticModalities"></p>
+          <p data-i18n="helpFrameLimit"></p>
+          <p data-i18n="helpModalityCondition"></p>
+        </article>
+        <article class="panel help-copy">
+          <h3 data-i18n="helpCompute">OCR compute modes</h3>
+          <p data-i18n="helpComputeAuto"></p>
+          <p data-i18n="helpComputeCpu"></p>
+        </article>
+        <article class="panel help-copy">
+          <h3 data-i18n="helpAbout">About PACS Perde</h3>
+          <p><a href="https://brvsoftware.com">BRVsoftware</a></p>
+          <p><span data-i18n="developer">Developer</span> · Cihan Borova</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- Operator Review Modal Overlay -->
+  <dialog class="modal-backdrop" id="review-modal" aria-labelledby="modal-title">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-title" data-i18n="reviewMasks">Review masks</h2>
+          <p class="subtle" id="review-job-meta"></p>
+        </div>
+        <button class="btn btn-secondary" type="button" onclick="closeReviewModal()" autofocus data-i18n="close">Close</button>
+      </div>
+      
+      <div class="modal-body">
+        
+        <!-- Instances Sidebar -->
+        <div class="review-sidebar">
+          <div class="sidebar-title" data-i18n="images">Images</div>
+          <div id="instances-list-container">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+        
+        <!-- Workspace Area -->
+        <div class="review-workspace">
+          <p class="subtle" id="review-instructions"></p>
+          <p class="preview-message" id="preview-feedback" role="status" hidden></p>
+          
+          <div class="review-split">
+            <!-- Before Image Panel -->
+            <div class="visualizer-card">
+              <div class="visualizer-title" style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                <span data-i18n="original">Original</span>
+                <button class="btn btn-secondary btn-sm" id="btn-toggle-draw" type="button" aria-pressed="false" onclick="setDrawingMode(!isDrawingMode)">
+                  <i class="bi bi-pencil-square" aria-hidden="true"></i> <span data-i18n="drawMask">Draw mask</span>
+                </button>
+              </div>
+
+              <div class="image-container" id="before-img-container">
+                <img id="before-img" alt="Original image" data-i18n-alt="originalImage" hidden>
+                <!-- SVG Bbox overlay will render here -->
+                <svg class="overlay-svg" id="overlay-svg" viewBox="0 0 1024 1024" preserveAspectRatio="none" aria-hidden="true">
+                  <!-- rects populated dynamically -->
+                </svg>
+              </div>
+            </div>
+            
+            <!-- After Image Panel -->
+            <div class="visualizer-card">
+              <div class="visualizer-title" data-i18n="previewMasks">Preview with selected masks</div>
+              <div class="image-container">
+                <img id="after-img" alt="Image with selected masks" data-i18n-alt="maskedImage" hidden>
+                <svg class="overlay-svg preview-overlay" id="preview-overlay" preserveAspectRatio="none" aria-hidden="true"></svg>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Bbox Detections List -->
+          <div class="panel">
+            <h3 style="margin-bottom:.75rem" data-i18n="maskAreas">Mask areas</h3>
+            <div class="detections-panel" id="detections-list-container">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+          
+          <!-- Audit events panel inside modal -->
+          <details class="panel inline-details" id="audit-details">
+            <summary data-i18n="activityLog">Activity log</summary>
+            <div class="timeline" id="audit-timeline-container">
+              <!-- Dynamically populated -->
+            </div>
+          </details>
+
+        </div>
+      </div>
+      
+      <div class="modal-footer">
+        <p class="mask-summary" id="mask-summary" role="status"></p>
+        <button class="btn btn-secondary" id="btn-reject-job" type="button" data-i18n="rejectJob">Reject job</button>
+        <button class="btn btn-primary" id="btn-submit-review" type="button" data-i18n="applyMasks">Apply selected masks</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Send to PACS Mini Modal -->
+  <dialog class="mini-modal-backdrop" id="send-pacs-modal" aria-labelledby="send-pacs-title">
+    <div class="mini-modal-content">
+      <div class="mini-modal-header">
+        <h3 id="send-pacs-title" style="font-family:'Outfit', sans-serif;"><i class="bi bi-send-fill" style="color:var(--info);"></i> <span data-i18n="sendToPacs">Send to PACS</span></h3>
+        <button class="btn btn-secondary" type="button" onclick="closeSendToPacsModal()" data-i18n="close">Close</button>
+      </div>
+      
+      <div class="form-group">
+        <label for="pacs-modality-select" data-i18n="destination">Destination</label>
+        <select class="form-control" id="pacs-modality-select" onchange="handlePacsModalityChange()">
+          <!-- Dynamic options -->
+        </select>
+      </div>
+      
+      <!-- Custom Target Fields (Shown conditionally) -->
+      <div id="custom-pacs-fields" style="display: none; border-top: 1px solid var(--border-color); padding-top: 1rem; margin-top: 0.5rem;">
+        <h4 style="font-size:0.9rem; margin-bottom:1rem; color:var(--info);" data-i18n="oneTimeDestination">One-time destination</h4>
+        <div class="form-group">
+          <label for="pacs-aet" data-i18n="aet">AE Title (AET)</label>
+          <input type="text" class="form-control" id="pacs-aet" placeholder="e.g. PACS_STORE" data-i18n-placeholder="exampleStore">
+        </div>
+        <div class="form-group">
+          <label for="pacs-host" data-i18n="hostIp">Host / IP</label>
+          <input type="text" class="form-control" id="pacs-host" placeholder="e.g. 192.168.1.100" data-i18n-placeholder="exampleCustomHost">
+        </div>
+        <div class="form-group">
+          <label for="pacs-port" data-i18n="port">Port</label>
+          <input type="number" class="form-control" id="pacs-port" placeholder="e.g. 104" data-i18n-placeholder="examplePort">
+        </div>
+      </div>
+      
+      <div style="display: flex; justify-content: flex-end; gap: 1rem; margin-top: 1rem;">
+        <button class="btn btn-secondary" onclick="closeSendToPacsModal()" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary" id="btn-confirm-send-pacs" onclick="sendJobOutputsToPacs()"><i class="bi bi-send-fill"></i> <span data-i18n="send">Send</span></button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast-container" popover="manual" role="status">
+    <i class="bi bi-info-circle" style="color:var(--primary);"></i>
+    <span id="toast-message"></span>
+  </div>
+
+  <script src="./translations.js"></script>
+  <script>
+    const API_BASE = window.location.origin;
+    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[char]);
+    const jobStatuses = {
+      queued: ['queued', 'badge-queued'],
+      running: ['inProgress', 'badge-running'],
+      review_required: ['needsReview', 'badge-review'],
+      completed: ['completed', 'badge-completed'],
+      failed: ['failed', 'badge-failed'],
+      rejected: ['rejected', 'badge-failed']
+    };
+    const maskReasons = {
+      'center-zone': 'centerArea',
+      'peripheral-zone': 'edgeArea',
+      'fixed-zone-top': 'topArea',
+      'fixed-zone-bottom': 'bottomArea',
+      'fixed-zone-left': 'leftArea',
+      'fixed-zone-right': 'rightArea',
+      'merged-region': 'mergedArea'
+    };
+
+    let jobs = [];
+    let jobFilter = 'all';
+    let queueSnapshot = null;
+    let queueRequest = null;
+    let queueTimer;
+    let toastTimer;
+    let allDetections = [];
+    let currentJobId = null;
+    let reviewReadOnly = false;
+    let reviewRequest;
+    let reviewSaving = false;
+    let selectedInstanceId = null;
+    let imageWidth = 1024;
+    let imageHeight = 1024;
+    let pendingApprovalState = new Map();
+    let auditRequest = null;
+
+    let isDrawingMode = false;
+    let isDrawing = false;
+    let drawStartX = 0;
+    let drawStartY = 0;
+    let tempRectEl = null;
+
+    const selectedStudies = new Set();
+    let allStudies = [];
+    let visibleStudies = [];
+    let studiesLoading = false;
+    let studiesLoaded = false;
+    let profilesLoading = false;
+    let profilesLoaded = false;
+    let creatingJob = false;
+    let pacsSendJobId = null;
+
+    window.addEventListener('DOMContentLoaded', () => {
+      setDashboardLanguage(readDashboardLanguage());
+      updateSelectedCount();
+      document.getElementById('language-select').addEventListener('change', event => {
+        setDashboardLanguage(event.target.value);
+        saveDashboardLanguage();
+        if (queueSnapshot !== null) renderJobs();
+        if (studiesLoaded && !studiesLoading) renderStudiesTable({ updateFeedback: false });
+        else updateSelectedCount();
+      });
+      checkHealth();
+      refreshDashboard();
+      initDrawingEvents();
+      const reviewDialog = document.getElementById('review-modal');
+      reviewDialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        if (isDrawingMode) setDrawingMode(false);
+        else closeReviewModal();
+      });
+      document.getElementById('audit-details').addEventListener('toggle', event => {
+        if (event.target.open && currentJobId) loadAuditTimeline(currentJobId);
+      });
+      document.getElementById('send-pacs-modal').addEventListener('cancel', event => {
+        event.preventDefault();
+        closeSendToPacsModal();
+      });
+      setInterval(() => { if (!document.hidden) checkHealth(); }, 30000);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        clearTimeout(queueTimer);
+      } else {
+        refreshDashboardWhenVisible();
+      }
+    });
+
+    const previewSizer = new ResizeObserver(() => {
+      if (selectedInstanceId) {
+        syncOverlayToImage('overlay-svg', 'before-img');
+        syncOverlayToImage('preview-overlay', 'after-img');
+      }
+    });
+    window.addEventListener('DOMContentLoaded', () => {
+      previewSizer.observe(document.getElementById('before-img'));
+      previewSizer.observe(document.getElementById('after-img'));
+    });
+
+    function showToast(key, isError = false, values) {
+      const toast = document.getElementById('toast-container');
+      localizedText(document.getElementById('toast-message'), key, values);
+      toast.style.borderLeftColor = isError ? 'var(--danger)' : 'var(--primary)';
+      toast.querySelector('i').style.color = toast.style.borderLeftColor;
+      clearTimeout(toastTimer);
+      if (toast.showPopover && !toast.matches(':popover-open')) toast.showPopover();
+      toast.classList.add('active');
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('active');
+        if (toast.hidePopover) toast.hidePopover();
+      }, 4000);
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        const apiDot = document.querySelector('#api-status .status-dot');
+        const orthancDot = document.querySelector('#orthanc-status .status-dot');
+        
+        if (res.ok) {
+          const data = await res.json();
+          apiDot.className = 'status-dot online';
+          
+          if (data.orthanc?.startsWith('healthy')) {
+            orthancDot.className = 'status-dot online';
+          } else {
+            orthancDot.className = 'status-dot offline';
+          }
+        } else {
+          apiDot.className = 'status-dot offline';
+          orthancDot.className = 'status-dot offline';
+        }
+      } catch (err) {
+        document.querySelector('#api-status .status-dot').className = 'status-dot offline';
+        document.querySelector('#orthanc-status .status-dot').className = 'status-dot offline';
+      }
+    }
+
+    async function loadLocalInfo() {
+      const details = document.getElementById('pacs-sender');
+      if (details.dataset.state) return;
+      const fields = ['local-aet', 'local-port', 'local-ips', 'local-hostname'].map(id => document.getElementById(id));
+      details.dataset.state = 'loading';
+      fields.forEach(field => localizedText(field, 'retrieving'));
+      try {
+        const res = await fetch(`${API_BASE}/pacs-perde/orthanc/local-info`);
+        if (!res.ok) throw new Error("Failed to load local PACS info");
+        const data = await res.json();
+        
+        const values = [data.aet, data.port, (data.ips || []).join(', '), data.hostname];
+        fields.forEach((field, index) => {
+          localizedText(field, null);
+          field.textContent = values[index] || '-';
+        });
+        details.dataset.state = 'loaded';
+      } catch (err) {
+        delete details.dataset.state;
+        showToast('localInfoError', true);
+        fields.forEach(field => localizedText(field, 'error'));
+      }
+    }
+
+    function switchTab(tabId, moveFocus = false) {
+      document.querySelectorAll('.tab-content').forEach(section => {
+        section.classList.toggle('active', section.id === tabId);
+      });
+      document.querySelectorAll('.nav-tab').forEach(button => {
+        const active = button.dataset.page === tabId;
+        button.classList.toggle('active', active);
+        if (active) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+      });
+      if (moveFocus) document.querySelector('#' + tabId + ' h2').focus();
+
+      clearTimeout(queueTimer);
+      if (tabId === 'browser-tab') {
+        if (!studiesLoaded) loadStudies();
+        if (!profilesLoaded) loadProfiles();
+      } else if (tabId === 'config-tab') {
+        loadModalities();
+      } else if (tabId === 'jobs-tab') {
+        refreshDashboard();
+      }
+    }
+
+    function refreshDashboardWhenVisible() {
+      if (!document.hidden && document.getElementById('jobs-tab').classList.contains('active')) {
+        refreshDashboard();
+      }
+    }
+
+    async function refreshDashboard({ showToastOnSuccess = false } = {}) {
+      clearTimeout(queueTimer);
+      if (!queueRequest) {
+        queueRequest = fetchJobs().finally(() => {
+          queueRequest = null;
+          if (!document.hidden && document.getElementById('jobs-tab').classList.contains('active')) {
+            const active = jobs.some(job => job.status === 'running' || job.status === 'queued');
+            queueTimer = setTimeout(refreshDashboardWhenVisible, active ? 2000 : 15000);
+          }
+        });
+      }
+      const success = await queueRequest;
+      if (showToastOnSuccess && success) showToast('jobsRefreshed');
+    }
+
+    async function fetchJobs() {
+      const feedback = document.getElementById('jobs-feedback');
+      try {
+        const res = await fetch(API_BASE + '/pacs-perde/jobs');
+        if (!res.ok) throw new Error('Jobs request failed');
+        const nextJobs = await res.json();
+        localizedText(feedback, null);
+        const snapshot = JSON.stringify(nextJobs);
+        if (queueSnapshot === snapshot) return true;
+
+        const previousJob = jobs.find(job => job.jobId === currentJobId);
+        jobs = nextJobs;
+        queueSnapshot = snapshot;
+        document.getElementById('stat-total').textContent = jobs.length;
+        document.getElementById('stat-review').textContent = jobs.filter(job => job.status === 'review_required').length;
+        document.getElementById('stat-completed').textContent = jobs.filter(job => job.status === 'completed').length;
+        document.getElementById('stat-failed').textContent = jobs.filter(job => job.status === 'failed').length;
+        renderJobs();
+        const currentJob = jobs.find(job => job.jobId === currentJobId);
+        if (currentJob && previousJob?.status !== currentJob.status) {
+          updateReviewMeta(currentJob);
+          if (document.getElementById('audit-details').open) loadAuditTimeline(currentJobId);
+        }
+        return true;
+      } catch (err) {
+        localizedText(feedback, 'jobsRefreshError');
+        if (queueSnapshot === null) {
+          document.getElementById('jobs-table-body').innerHTML =
+            `<tr><td colspan="5"><div class="empty-state" data-i18n="jobsUnavailable">${t('jobsUnavailable')}</div></td></tr>`;
+        }
+        return false;
+      }
+    }
+
+    function filterJobs(filter) {
+      jobFilter = filter;
+      document.querySelectorAll('[data-job-filter]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.jobFilter === filter));
+      });
+      localizedText(document.getElementById('job-list-title'),
+        filter === 'all' ? 'allJobs' : jobStatuses[filter][0]);
+      if (queueSnapshot !== null) renderJobs();
+    }
+
+    function renderJobs() {
+      const body = document.getElementById('jobs-table-body');
+      const oldRows = new Map([...body.rows].filter(row => row.dataset.job).map(row => [row.dataset.job, row]));
+      const visibleJobs = jobs.filter(job => jobFilter === 'all' || job.status === jobFilter);
+      for (const [index, job] of visibleJobs.entries()) {
+        const currentRow = oldRows.get(job.jobId);
+        const signature = dashboardLanguage + JSON.stringify(job);
+        const row = currentRow || document.createElement('tr');
+        if (row.dataset.signature !== signature) {
+          row.dataset.job = job.jobId;
+          row.dataset.signature = signature;
+          renderJobRow(row, job);
+        }
+        if (body.rows[index] !== row) body.insertBefore(row, body.rows[index] || null);
+        oldRows.delete(job.jobId);
+      }
+      for (const row of oldRows.values()) row.remove();
+      for (const row of [...body.rows]) {
+        if (!row.dataset.job) row.remove();
+      }
+      if (visibleJobs.length === 0) {
+        body.innerHTML = `<tr><td colspan="5"><div class="empty-state">
+          <p>${t(jobFilter === 'all' ? 'noJobs' : 'noFilteredJobs')}</p>
+          <button class="btn btn-secondary" type="button" onclick="${jobFilter === 'all' ?
+            "switchTab('browser-tab', true)" : "filterJobs('all')"}">${t(jobFilter === 'all' ? 'findStudies' : 'showAllJobs')}</button>
+        </div></td></tr>`;
+      }
+    }
+
+    function renderJobRow(row, job) {
+      const [statusKey, badgeClass] = jobStatuses[job.status] || [job.status, 'badge-queued'];
+      const resourceCount = job.resourceIds.length;
+      const resourceKeys = {
+        study: resourceCount === 1 ? 'studyOne' : 'studyMany',
+        'bulk-studies': resourceCount === 1 ? 'studyOne' : 'studyMany',
+        series: 'resourceSeries',
+        instance: resourceCount === 1 ? 'resourceInstancesOne' : 'resourceInstancesMany'
+      };
+      const resourceKey = resourceKeys[job.resourceType];
+      const resources = resourceKey ? t(resourceKey, { count: resourceCount }) : `${resourceCount} ${job.resourceType}`;
+      const mode = t(job.mode === 'review' ? 'manualReview' : 'automatic');
+      const progress = job.totalInstances > 0 ? `${job.processedInstances} / ${job.totalInstances}` : '—';
+      const canReview = job.status === 'review_required';
+      const outputsOpen = row.querySelector('details')?.open;
+
+      row.innerHTML = `
+        <td><strong class="queue-job-id">${escapeHtml(job.jobId)}</strong>
+          <span class="subtle">${escapeHtml(resources)} · ${mode}</span></td>
+        <td><span class="badge ${badgeClass}">${escapeHtml(t(statusKey))}</span></td>
+        <td>${progress}</td>
+        <td>${escapeHtml(formatDate(job.createdAt))}</td>
+        <td><div class="job-actions">
+          <button class="btn ${canReview ? 'btn-primary' : 'btn-secondary'}" data-action="details" type="button">${t(canReview ? 'reviewMasks' : 'viewDetails')}</button>
+          ${job.status === 'completed' ? `<details ${outputsOpen ? 'open' : ''}>
+            <summary>${t('outputOptions')}</summary>
+            <button class="btn btn-secondary" data-action="dicom" type="button">${t('downloadDicom')}</button>
+            <button class="btn btn-secondary" data-action="jpeg" type="button">${t('downloadJpeg')}</button>
+            <button class="btn btn-secondary" data-action="send" type="button">${t('sendToPacs')}</button>
+          </details>` : ''}
+        </div></td>`;
+      row.querySelector('[data-action="details"]').onclick = () => openReviewModal(job.jobId, !canReview);
+      if (job.status === 'completed') {
+        row.querySelector('[data-action="dicom"]').onclick = () => exportJobOutputs(job.jobId, 'dicom');
+        row.querySelector('[data-action="jpeg"]').onclick = () => exportJobOutputs(job.jobId, 'jpeg');
+        row.querySelector('[data-action="send"]').onclick = () => openSendToPacsModal(job.jobId);
+      }
+    }
+
+    async function clearJobsQueue() {
+      if (!confirm(t('clearHistoryConfirm'))) return;
+      try {
+        const res = await fetch(API_BASE + '/pacs-perde/jobs', { method: 'DELETE' });
+        if (!res.ok) throw new Error('Clear failed');
+        await queueRequest;
+        filterJobs('all');
+        await refreshDashboard();
+        showToast('historyCleared');
+      } catch (err) {
+        showToast('clearHistoryError', true);
+      }
+    }
+
+    function formatDate(isoStr) {
+      if (!isoStr) return '-';
+      const d = new Date(isoStr);
+      return d.toLocaleString(dashboardLanguage);
+    }
+
+    async function loadProfiles() {
+      if (profilesLoading) return;
+      profilesLoading = true;
+      const select = document.getElementById('profile-select');
+      const feedback = document.getElementById('profile-feedback');
+      try {
+        const res = await fetch(API_BASE + '/pacs-perde/profiles');
+        if (!res.ok) throw new Error('Profiles request failed');
+        const profiles = await res.json();
+        const previous = select.value;
+        select.replaceChildren(...profiles.map(profile => new Option(profile, profile)));
+        if (profiles.includes(previous)) select.value = previous;
+        else if (profiles.includes('research-deid-v1')) select.value = 'research-deid-v1';
+        profilesLoaded = profiles.length > 0;
+        localizedText(feedback, profilesLoaded ? null : 'profilesEmpty');
+      } catch (err) {
+        localizedText(feedback, 'profilesError');
+      } finally {
+        profilesLoading = false;
+        updateSelectedCount();
+      }
+    }
+
+    async function loadStudies() {
+      if (studiesLoading) return;
+      studiesLoading = true;
+      if (!profilesLoaded) loadProfiles();
+      const feedback = document.getElementById('study-results-count');
+      const refresh = document.getElementById('btn-refresh-studies');
+      refresh.disabled = true;
+      localizedText(feedback, 'loadingStudies');
+      try {
+        const res = await fetch(API_BASE + '/pacs-perde/orthanc/studies');
+        if (!res.ok) throw new Error('Study request failed');
+        allStudies = (await res.json()).map(study => ({
+          ...study,
+          searchText: normalizeSearchText([study.patientName, study.patientId, study.studyDescription].join(' '))
+        }));
+        const knownIds = new Set(allStudies.map(study => study.studyId));
+        for (const id of selectedStudies) {
+          if (!knownIds.has(id)) selectedStudies.delete(id);
+        }
+        studiesLoaded = true;
+        filterStudies();
+      } catch (err) {
+        if (!studiesLoaded) {
+          document.getElementById('studies-table-body').innerHTML =
+            `<tr><td colspan="4"><div class="empty-state" data-i18n="studyUnavailable">${t('studyUnavailable')}</div></td></tr>`;
+        }
+        localizedText(feedback, 'studiesRefreshError');
+      } finally {
+        studiesLoading = false;
+        refresh.disabled = false;
+        updateSelectedCount();
+      }
+    }
+
+    function renderStudiesTable({ updateFeedback = true } = {}) {
+      const tbody = document.getElementById('studies-table-body');
+      const fragment = document.createDocumentFragment();
+      for (const study of visibleStudies) {
+        const tr = document.createElement('tr');
+        const checked = selectedStudies.has(study.studyId);
+        const name = study.patientName?.replace(/\^/g, ' ') || t('unnamedPatient');
+        const description = study.studyDescription || t('noDescription');
+        const demographics = [study.patientBirthDate ? t('bornOn', { date: formatDicomDate(study.patientBirthDate) }) : '', study.patientSex]
+          .filter(Boolean).join(' · ');
+        tr.classList.toggle('study-selected', checked);
+        tr.innerHTML = `
+          <td><label class="checkbox-container">
+            <input type="checkbox" aria-label="${escapeHtml(name + ' — ' + description)}" ${checked ? 'checked' : ''}>
+            <span class="checkmark"></span>
+          </label></td>
+          <td><strong>${escapeHtml(name)}</strong><span class="subtle">${escapeHtml(study.patientId || '—')}</span>
+            ${demographics ? `<span class="subtle">${escapeHtml(demographics)}</span>` : ''}</td>
+          <td>${escapeHtml(description)}<span class="subtle">${escapeHtml(formatDicomDate(study.studyDate))}</span></td>
+          <td>${escapeHtml(study.seriesCount)}</td>`;
+        const checkbox = tr.querySelector('input');
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) selectedStudies.add(study.studyId);
+          else selectedStudies.delete(study.studyId);
+          tr.classList.toggle('study-selected', checkbox.checked);
+          updateSelectedCount();
+        });
+        fragment.append(tr);
+      }
+      tbody.replaceChildren(fragment);
+      if (!visibleStudies.length) {
+        tbody.innerHTML = `<tr><td colspan="4"><div class="empty-state">${t(allStudies.length ?
+          'noSearchResults' : 'noStudies')}</div></td></tr>`;
+      }
+      if (updateFeedback) {
+        localizedText(document.getElementById('study-results-count'), 'shownStudies', {
+          shown: visibleStudies.length, total: allStudies.length
+        });
+      }
+      updateSelectedCount();
+    }
+
+    function formatDicomDate(dateStr) {
+      if (!dateStr || dateStr.length !== 8) return dateStr || '—';
+      return `${dateStr.slice(6, 8)}.${dateStr.slice(4, 6)}.${dateStr.slice(0, 4)}`;
+    }
+
+    function normalizeSearchText(value) {
+      return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/\^/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+
+    function filterStudies() {
+      if (!studiesLoaded) return;
+      const terms = normalizeSearchText(document.getElementById('study-query').value).split(' ').filter(Boolean);
+      visibleStudies = allStudies.filter(study => terms.every(term => study.searchText.includes(term)));
+      renderStudiesTable();
+    }
+
+    function toggleSelectAllStudies(checked) {
+      for (const study of visibleStudies) {
+        if (checked) selectedStudies.add(study.studyId);
+        else selectedStudies.delete(study.studyId);
+      }
+      renderStudiesTable();
+    }
+
+    function clearStudySelection() {
+      selectedStudies.clear();
+      renderStudiesTable();
+    }
+
+    function updateSelectedCount() {
+      const visibleCount = visibleStudies.filter(study => selectedStudies.has(study.studyId)).length;
+      const hidden = selectedStudies.size - visibleCount;
+      const selectAll = document.getElementById('select-all-studies');
+      selectAll.disabled = !visibleStudies.length || creatingJob;
+      selectAll.checked = visibleCount > 0 && visibleCount === visibleStudies.length;
+      selectAll.indeterminate = visibleCount > 0 && visibleCount < visibleStudies.length;
+      const selection = t(selectedStudies.size === 1 ? 'selectOneStudy' : 'selectManyStudies',
+        { count: selectedStudies.size });
+      document.getElementById('selected-studies-count').textContent =
+        hidden ? `${selection} (${t('outsideSearch', { count: hidden })})` : selection;
+      document.getElementById('clear-selection').disabled = !selectedStudies.size || creatingJob;
+      const profile = document.getElementById('profile-select').value;
+      const profileSummary = document.getElementById('profile-summary');
+      localizedText(profileSummary, profile ? null : profilesLoading ? 'loading' : 'noProfile');
+      if (profile) profileSummary.textContent = profile;
+      document.getElementById('btn-start-masking').disabled =
+        !selectedStudies.size || !profile || creatingJob || studiesLoading;
+    }
+
+    function updateModeDescription() {
+      const automatic = document.getElementById('mode-select').value === 'auto';
+      localizedText(document.getElementById('mode-description'),
+        automatic ? 'autoModeDescription' : 'reviewModeDescription');
+      localizedText(document.getElementById('btn-start-masking'),
+        creatingJob ? 'starting' : automatic ? 'startAuto' : 'startReview');
+    }
+
+    async function startMaskingJob() {
+      const profile = document.getElementById('profile-select').value;
+      if (!selectedStudies.size || !profile || creatingJob || studiesLoading) return;
+      const mode = document.getElementById('mode-select').value;
+      const payload = { resourceType: 'study', resourceIds: [...selectedStudies], mode, profile };
+      creatingJob = true;
+      updateSelectedCount();
+      updateModeDescription();
+      try {
+        const res = await fetch(API_BASE + '/pacs-perde/jobs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('Job request failed');
+        clearStudySelection();
+        await queueRequest;
+        filterJobs('all');
+        switchTab('jobs-tab', true);
+        showToast('createdJob');
+      } catch (err) {
+        showToast('createJobError', true);
+      } finally {
+        creatingJob = false;
+        updateSelectedCount();
+        updateModeDescription();
+      }
+    }
+
+    // PACS Configuration Javascript
+    let isEditingModality = false;
+
+    async function loadModalities() {
+      const tbody = document.getElementById('modalities-table-body');
+      try {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="empty-state">
+              <div class="loader"></div>
+              <span data-i18n="loadingDestinations">${t('loadingDestinations')}</span>
+            </td>
+          </tr>`;
+        
+        const res = await fetch(`${API_BASE}/pacs-perde/modalities`);
+        if (!res.ok) throw new Error("Failed to load modalities");
+        const modalities = await res.json();
+        
+        tbody.innerHTML = '';
+        const keys = Object.keys(modalities);
+        
+        if (keys.length === 0) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="6" class="empty-state">
+                <i class="bi bi-hdd-network"></i>
+                <span data-i18n="emptyDestinations">${t('emptyDestinations')}</span>
+              </td>
+            </tr>`;
+          return;
+        }
+        
+        keys.forEach(name => {
+          const m = modalities[name];
+          const tr = document.createElement('tr');
+          
+          tr.innerHTML = `
+            <td style="font-weight:600; color:var(--info);">${escapeHtml(name)}</td>
+            <td style="font-family:monospace;">${escapeHtml(m.AET)}</td>
+            <td style="font-family:monospace;">${escapeHtml(m.Host)}</td>
+            <td style="font-family:monospace;">${escapeHtml(m.Port)}</td>
+            <td>
+              <span class="badge badge-completed" data-i18n="registered">${t('registered')}</span>
+            </td>
+            <td>
+              <div style="display:flex; gap:0.5rem;">
+                <button class="btn btn-secondary btn-icon" type="button" data-action="edit"
+                  data-i18n-title="editDestination" title="${t('editDestination')}"><i class="bi bi-pencil-square" style="color:var(--primary);" aria-hidden="true"></i></button>
+                <button class="btn btn-secondary btn-icon" type="button" data-action="delete"
+                  data-i18n-title="deleteDestination" title="${t('deleteDestination')}"><i class="bi bi-trash" style="color:var(--danger);" aria-hidden="true"></i></button>
+              </div>
+            </td>
+          `;
+          tr.querySelector('[data-action="edit"]').onclick = () => editModality(name, m.AET || '', m.Host || '', m.Port);
+          tr.querySelector('[data-action="delete"]').onclick = () => deleteModality(name);
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-state"
+          data-i18n="destinationsUnavailable">${t('destinationsUnavailable')}</td></tr>`;
+        showToast('destinationsLoadError', true);
+      }
+    }
+
+    function updateDestinationFormTitle() {
+      const title = document.getElementById('form-title');
+      title.querySelector('i').className = isEditingModality ? 'bi bi-pencil-square' : 'bi bi-plus-circle';
+      localizedText(title.querySelector('span'), isEditingModality ? 'editDestination' : 'addDestination');
+    }
+
+    function editModality(name, aet, host, port) {
+      isEditingModality = true;
+      updateDestinationFormTitle();
+      
+      const modNameInput = document.getElementById('mod-name');
+      modNameInput.value = name;
+      modNameInput.disabled = true;
+      
+      document.getElementById('mod-aet').value = aet;
+      document.getElementById('mod-host').value = host;
+      document.getElementById('mod-port').value = port;
+      
+      document.getElementById('btn-cancel-edit').style.display = 'inline-flex';
+    }
+
+    function cancelEditModality() {
+      isEditingModality = false;
+      updateDestinationFormTitle();
+      
+      const modNameInput = document.getElementById('mod-name');
+      modNameInput.value = '';
+      modNameInput.disabled = false;
+      
+      document.getElementById('modality-form').reset();
+      document.getElementById('btn-cancel-edit').style.display = 'none';
+    }
+
+    async function deleteModality(name) {
+      if (!confirm(t('deleteDestinationConfirm', { name }))) {
+        return;
+      }
+      
+      try {
+        const res = await fetch(`${API_BASE}/pacs-perde/modalities/${encodeURIComponent(name)}`, {
+          method: 'DELETE'
+        });
+        
+        if (!res.ok) {
+          const data = await res.json().catch(() => null);
+          throw new Error(typeof data?.detail === 'string' ? data.detail : '');
+        }
+        
+        showToast('destinationDeleted', false, { name });
+        
+        if (isEditingModality && document.getElementById('mod-name').value === name) {
+          cancelEditModality();
+        }
+        
+        loadModalities();
+      } catch (err) {
+        showToast('destinationDeleteError', true, { details: err.message ? ` (${err.message})` : '' });
+      }
+    }
+
+    async function registerModality(e) {
+      if (e) e.preventDefault();
+      
+      const modNameInput = document.getElementById('mod-name');
+      const name = modNameInput.value.trim();
+      const aet = document.getElementById('mod-aet').value.trim();
+      const host = document.getElementById('mod-host').value.trim();
+      const port = parseInt(document.getElementById('mod-port').value.trim());
+      
+      if (!name || !aet || !host || isNaN(port)) {
+        showToast('invalidDestination', true);
+        return;
+      }
+      
+      try {
+        const btn = document.getElementById('btn-register-modality');
+        btn.disabled = true;
+        
+        const res = await fetch(`${API_BASE}/pacs-perde/modalities/${encodeURIComponent(name)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ aet, host, port })
+        });
+        
+        if (!res.ok) throw new Error("Failed to register modality");
+        
+        showToast(isEditingModality ? 'destinationUpdated' : 'destinationAdded', false, { name });
+        
+        cancelEditModality();
+        loadModalities();
+      } catch (err) {
+        showToast('destinationSaveError', true);
+      } finally {
+        document.getElementById('btn-register-modality').disabled = false;
+      }
+    }
+
+    let previewRequest;
+    let previewUrl;
+    let reviewReady = false;
+
+    async function openReviewModal(jobId, readOnly = false) {
+      const modal = document.getElementById('review-modal');
+      if (modal.open) return;
+      currentJobId = jobId;
+      reviewReadOnly = readOnly;
+      reviewRequest = new AbortController();
+      updateReviewMeta(jobs.find(job => job.jobId === jobId));
+      localizedText(document.getElementById('review-instructions'),
+        readOnly ? 'readOnlyInstructions' : 'reviewInstructions');
+      document.getElementById('btn-submit-review').hidden = readOnly;
+      document.getElementById('btn-reject-job').hidden = readOnly;
+      document.getElementById('btn-submit-review').onclick = submitOperatorReview;
+      document.getElementById('btn-reject-job').onclick = rejectJob;
+      document.getElementById('instances-list-container').textContent = '';
+      clearWorkspace('loadingAreas');
+      setReviewSaving(false);
+      modal.showModal();
+
+      try {
+        const signal = reviewRequest.signal;
+        const res = await fetch(`${API_BASE}/pacs-perde/jobs/${encodeURIComponent(jobId)}/review`, { signal });
+        if (!res.ok) throw new Error('Review unavailable');
+        const detections = await res.json();
+        if (signal.aborted) return;
+        reviewReady = true;
+        displayReviewDetections(detections);
+      } catch (err) {
+        if (err.name !== 'AbortError') clearWorkspace('loadAreasError');
+      }
+    }
+
+    function updateReviewMeta(job) {
+      localizedText(document.getElementById('modal-title'), reviewReadOnly ? 'jobDetails' : 'reviewMasks');
+      const statusKey = jobStatuses[job?.status]?.[0];
+      const status = statusKey ? t(statusKey) : job?.status;
+      document.getElementById('review-job-meta').textContent = [
+        currentJobId, status, job?.profile, job?.errorMessage
+      ].filter(Boolean).join(' · ');
+    }
+
+    function closeReviewModal() {
+      if (reviewSaving) return;
+      const modal = document.getElementById('review-modal');
+      if (modal.open) {
+        resetReview();
+        modal.close();
+      }
+    }
+
+    function resetReview() {
+      reviewRequest?.abort();
+      auditRequest?.abort();
+      auditRequest = null;
+      currentJobId = null;
+      selectedInstanceId = null;
+      allDetections = [];
+      pendingApprovalState.clear();
+      reviewReady = false;
+      document.getElementById('audit-details').open = false;
+      document.getElementById('audit-timeline-container').replaceChildren();
+      clearWorkspace(null);
+    }
+
+    function displayReviewDetections(detections) {
+      allDetections = detections.map(det => pendingApprovalState.has(det.id)
+        ? { ...det, approved: Number(pendingApprovalState.get(det.id)) } : det);
+      const nextImage = allDetections.some(det => det.instanceId === selectedInstanceId)
+        ? selectedInstanceId : allDetections[0]?.instanceId;
+      buildInstancesSidebar(allDetections);
+      if (!nextImage) {
+        selectedInstanceId = null;
+        clearWorkspace('noMaskAreas');
+      } else if (nextImage !== selectedInstanceId) {
+        selectInstance(nextImage);
+      } else {
+        renderSvgOverlay(selectedInstanceId);
+        renderDetectionsList(selectedInstanceId);
+        updateMaskedPreview();
+      }
+      setReviewSaving(false);
+    }
+
+    function buildInstancesSidebar(detections) {
+      const container = document.getElementById('instances-list-container');
+      const priorFocus = document.activeElement?.id;
+      const groups = new Map();
+      for (const det of detections) {
+        if (!groups.has(det.instanceId)) groups.set(det.instanceId, { total: 0, selected: 0 });
+        const group = groups.get(det.instanceId);
+        group.total++;
+        group.selected += Number(det.approved === 1);
+      }
+      const fragment = document.createDocumentFragment();
+      let index = 0;
+      for (const [id, group] of groups) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.id = `inst-item-${id}`;
+        item.className = 'instance-item';
+        item.title = id;
+        item.innerHTML = `<span class="instance-meta"><strong>${t('imageNumber', { n: ++index })}</strong>
+          <span class="subtle" data-image-count>${t('selectedAreas', group)}</span></span>`;
+        item.onclick = () => selectInstance(id);
+        fragment.append(item);
+      }
+      container.replaceChildren(fragment);
+      updateActiveImage();
+      if (priorFocus?.startsWith('inst-item-')) document.getElementById(priorFocus)?.focus();
+    }
+
+    function updateActiveImage() {
+      const activeId = `inst-item-${selectedInstanceId}`;
+      document.querySelectorAll('.instance-item').forEach(item => {
+        const active = item.id === activeId;
+        item.classList.toggle('active', active);
+        item.setAttribute('aria-pressed', String(active));
+      });
+    }
+
+    async function selectInstance(instanceId) {
+      if (selectedInstanceId === instanceId) return;
+      const firstDet = allDetections.find(det => det.instanceId === instanceId);
+      if (!firstDet) return;
+      resetPreview();
+      selectedInstanceId = instanceId;
+      imageWidth = firstDet.imageWidth;
+      imageHeight = firstDet.imageHeight;
+      updateActiveImage();
+      renderDetectionsList(instanceId);
+      const feedback = document.getElementById('preview-feedback');
+      const imagePanel = document.querySelector('.review-split');
+      imagePanel.hidden = false;
+      feedback.hidden = false;
+      localizedText(feedback, 'loadingImage');
+
+      previewRequest = new AbortController();
+      const signal = previewRequest.signal;
+      try {
+        const res = await fetch(`${API_BASE}/pacs-perde/instances/${encodeURIComponent(instanceId)}/preview`, { signal });
+        if (!res.ok) throw new Error('Preview unavailable');
+        const original = await res.blob();
+        if (signal.aborted) return;
+        previewUrl = URL.createObjectURL(original);
+        const before = document.getElementById('before-img');
+        const after = document.getElementById('after-img');
+        before.src = previewUrl;
+        after.src = previewUrl;
+        await Promise.all([before.decode(), after.decode()]);
+        if (signal.aborted) return;
+        before.hidden = false;
+        after.hidden = false;
+        renderSvgOverlay(instanceId);
+        updateMaskedPreview();
+        feedback.hidden = true;
+        document.getElementById('btn-toggle-draw').disabled = reviewSaving;
+      } catch (err) {
+        if (!signal.aborted) {
+          localizedText(feedback, 'loadImageError');
+        }
+      }
+    }
+
+    function resetPreview() {
+      previewRequest?.abort();
+      setDrawingMode(false);
+      for (const id of ['before-img', 'after-img']) {
+        const image = document.getElementById(id);
+        image.hidden = true;
+        image.removeAttribute('src');
+      }
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+      document.getElementById('overlay-svg').replaceChildren();
+      document.getElementById('preview-overlay').replaceChildren();
+      document.getElementById('btn-toggle-draw').disabled = true;
+    }
+
+    function syncOverlayToImage(svgId, imageId) {
+      const svg = document.getElementById(svgId);
+      const img = document.getElementById(imageId);
+      if (img.hidden || !img.naturalWidth || !img.clientWidth || !img.clientHeight) return false;
+      const bounds = img.getBoundingClientRect();
+      const container = img.parentElement.getBoundingClientRect();
+      svg.style.left = `${bounds.left - container.left}px`;
+      svg.style.top = `${bounds.top - container.top}px`;
+      svg.style.width = `${bounds.width}px`;
+      svg.style.height = `${bounds.height}px`;
+      svg.setAttribute('viewBox', `0 0 ${imageWidth} ${imageHeight}`);
+      return true;
+    }
+
+    function makeMaskRect(det) {
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('x', det.originX);
+      rect.setAttribute('y', det.originY);
+      rect.setAttribute('width', Math.max(0, det.endX - det.originX));
+      rect.setAttribute('height', Math.max(0, det.endY - det.originY));
+      return rect;
+    }
+
+    function updateMaskedPreview() {
+      const svg = document.getElementById('preview-overlay');
+      svg.replaceChildren();
+      if (!syncOverlayToImage('preview-overlay', 'after-img')) return;
+      const masks = allDetections.filter(det => det.instanceId === selectedInstanceId && det.approved === 1);
+      for (const det of masks) {
+        const rect = makeMaskRect(det);
+        rect.setAttribute('fill', 'black');
+        svg.append(rect);
+      }
+    }
+
+    function clearWorkspace(messageKey) {
+      resetPreview();
+      document.querySelector('.review-split').hidden = true;
+      const feedback = document.getElementById('preview-feedback');
+      feedback.hidden = !messageKey;
+      localizedText(feedback, messageKey);
+      document.getElementById('detections-list-container').replaceChildren();
+      updateMaskSummary();
+    }
+
+    function renderSvgOverlay(instanceId) {
+      const svg = document.getElementById('overlay-svg');
+      svg.replaceChildren();
+      if (!syncOverlayToImage('overlay-svg', 'before-img')) return;
+
+      for (const det of allDetections.filter(det => det.instanceId === instanceId)) {
+        const rect = makeMaskRect(det);
+        rect.id = `svg-rect-${det.id}`;
+        const manual = det.reason === 'manual' ? ' manual' : '';
+        rect.setAttribute('class', `bbox-rect ${det.approved ? 'approved' : 'rejected'}${manual}`);
+        const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+        title.textContent = det.detectedText || t(manual ? 'manualMask' : 'detectedArea');
+        rect.append(title);
+        if (!reviewReadOnly) {
+          rect.onclick = () => {
+            if (!isDrawingMode) toggleDetection(det.id);
+          };
+        }
+        svg.append(rect);
+      }
+    }
+
+    function renderDetectionsList(instanceId) {
+      const container = document.getElementById('detections-list-container');
+      const fragment = document.createDocumentFragment();
+      for (const det of allDetections.filter(det => det.instanceId === instanceId)) {
+        const row = document.createElement('div');
+        row.className = 'detection-row';
+        const manual = det.reason === 'manual';
+        const name = manual ? t('manualMask') : det.detectedText || t('detectedArea');
+        const confidence = det.confidence == null ? '' : ` · ${t('confidence', { percent: Math.round(det.confidence * 100) })}`;
+        const reasons = (det.reason || '').split('|').map(reason => t(maskReasons[reason.split(/[:;]/, 1)[0]] || reason));
+        const reasonLabel = manual ? t('drawnByOperator') : [...new Set(reasons)].join(' · ') + confidence;
+        row.innerHTML = `
+          <div class="detection-info">
+            <span class="det-text">${escapeHtml(name)}</span>
+            <span class="subtle"${manual ? '' : ` title="${escapeHtml(det.reason)}"`}>${escapeHtml(reasonLabel)}</span>
+          </div>
+          <div class="job-actions">
+            ${reviewReadOnly ? `<span class="subtle">${t(det.applied === 1 ? 'applied' : det.approved === 1 ? 'selected' : 'skipped')}</span>`
+              : `<label class="mask-choice"><input type="checkbox" aria-label="${escapeHtml(t('maskAreaName', { name }))}"
+                  ${det.approved === 1 ? 'checked' : ''}> ${t('maskThisArea')}</label>
+                ${manual ? `<button type="button" class="btn btn-secondary btn-sm" data-remove-mask>${t('remove')}</button>` : ''}`}
+          </div>`;
+        if (!reviewReadOnly) {
+          const checkbox = row.querySelector('input');
+          checkbox.id = `switch-${det.id}`;
+          checkbox.onchange = () => toggleDetection(det.id);
+          if (manual) row.querySelector('[data-remove-mask]').onclick = () => deleteManualDetection(det.id);
+        }
+        fragment.append(row);
+      }
+      container.replaceChildren(fragment);
+    }
+
+    function toggleDetection(detectionId) {
+      if (reviewReadOnly || reviewSaving) return;
+      const det = allDetections.find(item => item.id === detectionId);
+      if (!det) return;
+
+      det.approved = det.approved === 1 ? 0 : 1;
+      pendingApprovalState.set(detectionId, det.approved === 1);
+      document.getElementById(`switch-${detectionId}`).checked = det.approved === 1;
+      const rect = document.getElementById(`svg-rect-${detectionId}`);
+      if (rect) {
+        rect.classList.toggle('approved', det.approved === 1);
+        rect.classList.toggle('rejected', det.approved === 0);
+      }
+      const relevant = allDetections.filter(item => item.instanceId === det.instanceId);
+      const counter = document.getElementById(`inst-item-${det.instanceId}`)?.querySelector('[data-image-count]');
+      if (counter) counter.textContent = t('selectedAreas', {
+        selected: relevant.filter(item => item.approved === 1).length, total: relevant.length
+      });
+      updateMaskedPreview();
+      updateMaskSummary();
+    }
+
+    function updateMaskSummary() {
+      const count = allDetections.filter(det => det.approved === 1).length;
+      localizedText(document.getElementById('mask-summary'), allDetections.length ? 'allSelectedAreas' : null,
+        { selected: count, total: allDetections.length });
+      if (!reviewSaving) {
+        localizedText(document.getElementById('btn-submit-review'),
+          reviewReady && !count ? 'finishWithoutMasks' : 'applyMasks');
+      }
+    }
+
+    function setReviewSaving(saving) {
+      reviewSaving = saving;
+      document.getElementById('btn-submit-review').disabled = saving || !reviewReady;
+      document.getElementById('btn-reject-job').disabled = saving;
+      document.getElementById('btn-toggle-draw').disabled = saving || document.getElementById('before-img').hidden;
+      document.querySelectorAll('#detections-list-container input, [data-remove-mask]').forEach(control => {
+        control.disabled = saving;
+      });
+      updateMaskSummary();
+    }
+
+    function setDrawingMode(active) {
+      const button = document.getElementById('btn-toggle-draw');
+      const svg = document.getElementById('overlay-svg');
+      isDrawingMode = active;
+      isDrawing = false;
+      button.hidden = reviewReadOnly;
+      button.setAttribute('aria-pressed', String(active));
+      localizedText(button.querySelector('span'), active ? 'cancelDrawing' : 'drawMask');
+      svg.style.cursor = active ? 'crosshair' : reviewReadOnly ? 'default' : 'pointer';
+      tempRectEl?.remove();
+      tempRectEl = null;
+      localizedText(document.getElementById('review-instructions'),
+        active ? 'drawInstructions' : reviewReadOnly ? 'readOnlyInstructions' : 'reviewInstructions');
+    }
+
+    function initDrawingEvents() {
+      const svg = document.getElementById('overlay-svg');
+      function position(event) {
+        const box = svg.getBoundingClientRect();
+        return [
+          Math.round(Math.max(0, Math.min(imageWidth, (event.clientX - box.left) * imageWidth / box.width))),
+          Math.round(Math.max(0, Math.min(imageHeight, (event.clientY - box.top) * imageHeight / box.height)))
+        ];
+      }
+
+      svg.addEventListener('pointerdown', event => {
+        if (!isDrawingMode || !selectedInstanceId || reviewSaving || event.button !== 0) return;
+        event.preventDefault();
+        svg.setPointerCapture(event.pointerId);
+        [drawStartX, drawStartY] = position(event);
+        isDrawing = true;
+        tempRectEl = makeMaskRect({ originX: drawStartX, originY: drawStartY, endX: drawStartX, endY: drawStartY });
+        tempRectEl.setAttribute('class', 'bbox-rect manual');
+        svg.append(tempRectEl);
+      });
+
+      svg.addEventListener('pointermove', event => {
+        if (!isDrawing || !tempRectEl) return;
+        const [x, y] = position(event);
+        tempRectEl.setAttribute('x', Math.min(drawStartX, x));
+        tempRectEl.setAttribute('y', Math.min(drawStartY, y));
+        tempRectEl.setAttribute('width', Math.abs(x - drawStartX));
+        tempRectEl.setAttribute('height', Math.abs(y - drawStartY));
+      });
+
+      svg.addEventListener('pointercancel', () => setDrawingMode(false));
+      svg.addEventListener('pointerup', async event => {
+        if (!isDrawing) return;
+        const [x, y] = position(event);
+        const payload = {
+          instanceId: selectedInstanceId,
+          frameIndex: 0,
+          originX: Math.min(drawStartX, x),
+          originY: Math.min(drawStartY, y),
+          endX: Math.max(drawStartX, x),
+          endY: Math.max(drawStartY, y),
+          imageWidth,
+          imageHeight
+        };
+        setDrawingMode(false);
+        if (payload.endX - payload.originX < 4 || payload.endY - payload.originY < 4) {
+          showToast('largerMask', true);
+          return;
+        }
+
+        setReviewSaving(true);
+        try {
+          const res = await fetch(`${API_BASE}/pacs-perde/jobs/${encodeURIComponent(currentJobId)}/detections/manual`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw new Error('Save failed');
+          const added = await res.json();
+          displayReviewDetections([...allDetections, added]);
+          if (document.getElementById('audit-details').open) loadAuditTimeline(currentJobId);
+          showToast('manualMaskAdded');
+        } catch (err) {
+          showToast('manualMaskSaveError', true);
+        } finally {
+          setReviewSaving(false);
+        }
+      });
+    }
+
+    async function deleteManualDetection(detectionId) {
+      if (reviewReadOnly || reviewSaving || !confirm(t('removeMaskConfirm'))) return;
+      setReviewSaving(true);
+      try {
+        const res = await fetch(`${API_BASE}/pacs-perde/jobs/${encodeURIComponent(currentJobId)}/detections/${encodeURIComponent(detectionId)}`, {
+          method: 'DELETE'
+        });
+        if (!res.ok) throw new Error('Remove failed');
+        pendingApprovalState.delete(detectionId);
+        displayReviewDetections(allDetections.filter(det => det.id !== detectionId));
+        if (document.getElementById('audit-details').open) loadAuditTimeline(currentJobId);
+        showToast('manualMaskRemoved');
+      } catch (err) {
+        showToast('manualMaskRemoveError', true);
+      } finally {
+        setReviewSaving(false);
+      }
+    }
+
+    async function loadAuditTimeline(jobId) {
+      auditRequest?.abort();
+      auditRequest = new AbortController();
+      const signal = auditRequest.signal;
+      const container = document.getElementById('audit-timeline-container');
+      if (!container.childElementCount) localizedText(container, 'loadingActivity');
+      try {
+        const res = await fetch(`${API_BASE}/pacs-perde/jobs/${encodeURIComponent(jobId)}/audit`, { signal });
+        if (!res.ok) throw new Error('Activity unavailable');
+        const audits = await res.json();
+        if (signal.aborted) return;
+        localizedText(container, null);
+        if (!audits.length) {
+          localizedText(container, 'noActivity');
+          return;
+        }
+        const labels = {
+          created: 'eventCreated',
+          started: 'eventStarted',
+          running: 'eventRunning',
+          review_required: 'eventReview',
+          approved: 'eventApproved',
+          finalized: 'eventCompleted',
+          failed: 'eventFailed',
+          rejected: 'eventRejected',
+          queued: 'eventQueued',
+          manual_mask_added: 'eventMaskAdded',
+          manual_mask_deleted: 'eventMaskRemoved',
+          validation_failed: 'eventValidationFailed',
+          validation_warning: 'eventValidationWarning',
+          sent_to_pacs: 'eventSendRequested'
+        };
+        for (const event of audits) {
+          const item = document.createElement('div');
+          item.className = 'timeline-item';
+          const label = labels[event.eventType] ? t(labels[event.eventType]) : event.eventType.replaceAll('_', ' ');
+          const actor = (event.actor === 'system' || event.actor === 'operator') ? t(event.actor) : event.actor || t('system');
+          const detail = event.payloadJson ? `<details class="inline-details"><summary>${t('eventDetails')}</summary>
+            <div class="timeline-payload">${escapeHtml(event.payloadJson)}</div></details>` : '';
+          item.innerHTML = `<span class="timeline-dot primary" aria-hidden="true"></span>
+            <div class="timeline-content"><div class="timeline-header">
+              <span class="timeline-title">${escapeHtml(label)}</span>
+              <span class="timeline-time">${escapeHtml(formatDate(event.createdAt))}</span>
+            </div><span class="subtle">${escapeHtml(actor)}</span>${detail}</div>`;
+          container.append(item);
+        }
+      } catch (err) {
+        if (!signal.aborted) localizedText(container, 'activityError');
+      }
+    }
+
+    async function submitOperatorReview() {
+      if (reviewReadOnly || reviewSaving || !reviewReady) return;
+      const jobId = currentJobId;
+      const approvals = allDetections.map(det => ({ detectionId: det.id, approved: det.approved === 1 }));
+      setReviewSaving(true);
+      localizedText(document.getElementById('btn-submit-review'), 'saving');
+      try {
+        const res = await fetch(`${API_BASE}/pacs-perde/jobs/${encodeURIComponent(jobId)}/approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approvals })
+        });
+        if (!res.ok) throw new Error('Approval failed');
+        setReviewSaving(false);
+        closeReviewModal();
+        await queueRequest;
+        filterJobs('all');
+        switchTab('jobs-tab', true);
+        showToast('reviewSaved');
+      } catch (err) {
+        showToast('reviewSaveError', true);
+      } finally {
+        setReviewSaving(false);
+      }
+    }
+
+    async function rejectJob() {
+      if (reviewReadOnly || reviewSaving || !confirm(t('rejectJobConfirm'))) return;
+      const jobId = currentJobId;
+      setReviewSaving(true);
+      try {
+        const res = await fetch(`${API_BASE}/pacs-perde/jobs/${encodeURIComponent(jobId)}/reject`, { method: 'POST' });
+        if (!res.ok) throw new Error('Rejection failed');
+        setReviewSaving(false);
+        closeReviewModal();
+        await queueRequest;
+        filterJobs('all');
+        switchTab('jobs-tab', true);
+        showToast('jobRejected');
+      } catch (err) {
+        showToast('rejectJobError', true);
+      } finally {
+        setReviewSaving(false);
+      }
+    }
+
+    // Export ZIP
+    function exportJobOutputs(jobId, format = "dicom") {
+      window.location.href = `${API_BASE}/pacs-perde/jobs/${jobId}/export?format=${format}`;
+    }
+
+    // Send to PACS Modals
+    function destinationOption(label, value = '') {
+      const option = new Option('', value);
+      localizedText(option, label);
+      return option;
+    }
+
+    async function openSendToPacsModal(jobId) {
+      const modal = document.getElementById('send-pacs-modal');
+      const select = document.getElementById('pacs-modality-select');
+      const send = document.getElementById('btn-confirm-send-pacs');
+      pacsSendJobId = jobId;
+      select.replaceChildren(destinationOption('loadingDestinations'));
+      send.disabled = true;
+      document.getElementById('custom-pacs-fields').style.display = 'none';
+      document.getElementById('pacs-aet').value = '';
+      document.getElementById('pacs-host').value = '';
+      document.getElementById('pacs-port').value = '';
+      
+      modal.showModal();
+      
+      try {
+        const res = await fetch(`${API_BASE}/pacs-perde/modalities`);
+        if (!res.ok) throw new Error("Failed to fetch modalities");
+        const modalities = await res.json();
+        
+        if (!modal.open || pacsSendJobId !== jobId) return;
+        select.replaceChildren(destinationOption('chooseDestination'));
+        
+        Object.keys(modalities).forEach(name => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = `${name} (${modalities[name].AET})`;
+          select.appendChild(opt);
+        });
+        
+        select.appendChild(destinationOption('useOneTime', '__custom__'));
+      } catch (err) {
+        if (!modal.open || pacsSendJobId !== jobId) return;
+        select.replaceChildren(destinationOption('destinationsUnavailable'));
+        showToast('destinationsLoadError', true);
+      }
+    }
+
+    function handlePacsModalityChange() {
+      const select = document.getElementById('pacs-modality-select');
+      const customFields = document.getElementById('custom-pacs-fields');
+      document.getElementById('btn-confirm-send-pacs').disabled = !select.value;
+      
+      if (select.value === '__custom__') {
+        customFields.style.display = 'block';
+      } else {
+        customFields.style.display = 'none';
+      }
+    }
+
+    function closeSendToPacsModal() {
+      const modal = document.getElementById('send-pacs-modal');
+      if (modal.dataset.sending) return;
+      if (modal.open) modal.close();
+      pacsSendJobId = null;
+    }
+
+    async function sendJobOutputsToPacs() {
+      if (!pacsSendJobId) return;
+      const modal = document.getElementById('send-pacs-modal');
+      if (modal.dataset.sending) return;
+      
+      const select = document.getElementById('pacs-modality-select');
+      const val = select.value;
+      
+      if (!val) {
+        showToast('chooseDestination', true);
+        return;
+      }
+      
+      let payload = {};
+      if (val === '__custom__') {
+        const aet = document.getElementById('pacs-aet').value.trim();
+        const host = document.getElementById('pacs-host').value.trim();
+        const port = parseInt(document.getElementById('pacs-port').value.trim());
+        
+        if (!aet || !host || !Number.isInteger(port) || port < 1 || port > 65535) {
+          showToast('invalidDestination', true);
+          return;
+        }
+        
+        payload = {
+          aet: aet,
+          host: host,
+          port: port
+        };
+      } else {
+        payload = {
+          modalityName: val
+        };
+      }
+      
+      try {
+        modal.dataset.sending = 'true';
+        const btn = document.getElementById('btn-confirm-send-pacs');
+        btn.innerHTML = `<div class="loader"></div> <span data-i18n="sending">${t('sending')}</span>`;
+        btn.disabled = true;
+        
+        const res = await fetch(`${API_BASE}/pacs-perde/jobs/${pacsSendJobId}/send-to-pacs`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        
+        if (!res.ok) {
+          const data = await res.json().catch(() => null);
+          throw new Error(typeof data?.detail === 'string' ? data.detail : '');
+        }
+        
+        delete modal.dataset.sending;
+        closeSendToPacsModal();
+        showToast('sendRequested');
+      } catch (err) {
+        showToast('sendError', true, { details: err.message ? ` (${err.message})` : '' });
+      } finally {
+        delete modal.dataset.sending;
+        const btn = document.getElementById('btn-confirm-send-pacs');
+        btn.innerHTML = `<i class="bi bi-send-fill" aria-hidden="true"></i> <span data-i18n="send">${t('send')}</span>`;
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>

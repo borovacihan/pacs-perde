@@ -1,0 +1,48 @@
+profile_id: test-fast-deid
+description: "Fast test profile for integration test"
+
+ocr:
+  languages: ["en"]
+  gpu: true
+  roi_protection: true
+  roi_overlap_threshold: 0.20
+  confidence_threshold: 0.45
+  device_confidence_threshold: 0.20
+  min_box_height_px: 8
+  margin_px: 8
+  device_margin_px: 28
+  device_merge_distance_px: 18
+  use_clahe: false
+  use_adaptive_threshold: false
+  upscale: 1.0
+  decoder: beamsearch
+  beam_width: 5
+  text_threshold: 0.60
+  low_text: 0.30
+  link_threshold: 0.30
+  contrast_ths: 0.05
+  adjust_contrast: 0.70
+  add_margin: 0.10
+
+zones:
+  top_band_ratio: 0.18
+  bottom_band_ratio: 0.15
+  left_band_ratio: 0.18
+  right_band_ratio: 0.18
+  center_requires_text_match: true
+
+mask:
+  default_type: Fill
+  fill_value: 0
+  merge_distance_px: 6
+
+metadata:
+  use_anonymize_route: true
+  replace:
+    PatientName: "ANONYMIZED"
+    PatientID: "ANONYMIZED"
+    BurnedInAnnotation: "NO"
+
+post_validation:
+  rerun_ocr: false
+  fail_if_text_remains_in_protected_zones: false

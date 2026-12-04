@@ -1,0 +1,25 @@
+services:
+  pacs-perde:
+    build: .
+    # On Linux, host networking lets the sidecar reach an existing Orthanc on loopback.
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PACS_BIND_HOST: 127.0.0.1
+      PACS_PERDE_PORT: ${PACS_PERDE_PORT:-8000}
+      PACS_COMPUTE_MODE: ${PACS_COMPUTE_MODE:-auto}
+      ORTHANC_URL: ${ORTHANC_URL:-http://127.0.0.1:8042}
+      ORTHANC_USER: ${ORTHANC_USER:-}
+      ORTHANC_PASSWORD: ${ORTHANC_PASSWORD:-}
+    volumes:
+      - pacs-perde-data:/var/lib/pacs-perde
+
+volumes:
+  pacs-perde-data:

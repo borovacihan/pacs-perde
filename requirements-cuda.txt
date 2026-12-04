@@ -1,0 +1,5 @@
+-r requirements.txt
+# Use the CUDA 12.8 PyTorch index. These wheels share CUDA 12.8 and cuDNN 9.
+onnxruntime-gpu==1.26.0
+torch==2.11.0
+torchvision==0.26.0
